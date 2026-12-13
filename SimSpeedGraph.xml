@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<PluginData xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="GitHubPlugin">
+    <Id>A02BC73E-6412-4556-BA23-713B8A9EA7B8</Id>
+    <RepoId>LJS-dj/Session-Info-Logger</RepoId>
+    <FriendlyName>Sim Speed Graph</FriendlyName>
+    <Author>LJS-dj</Author>
+    <Tooltip>Press Ctrl+Alt+G for live graphs of FPS, client sim speed and server sim speed.</Tooltip>
+    <Description>
+        Press Ctrl+Alt+G to show or hide a small panel with live graphs of FPS, your game's sim speed and the server's sim speed.
+
+        Each graph shows the current value, the average and the lowest value over the last two minutes (adjustable). History is recorded in the background, so it's there when you open the panel. The panel never takes the mouse or keyboard.
+
+        Settings (Plugins menu, Sim Speed Graph): the key, history length, size, screen corner, hide with the HUD, and which charts to show.
+    </Description>
+    <SourceDirectories>
+        <Directory>ClientPlugin</Directory>
+    </SourceDirectories>
+    <Commit>0000000000000000000000000000000000000000</Commit>
+</PluginData>
