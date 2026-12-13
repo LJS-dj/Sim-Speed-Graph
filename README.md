@@ -26,13 +26,15 @@ Plugins menu → Sim Speed Graph:
 
 - **Single player and hosting**: the server is your own game, so there is no separate server value. The server chart says so instead of repeating the client line.
 - **Long histories**: 45 minutes is about 10,800 samples per chart, many more than the graph has pixels. Each point then shows the average of the samples it covers as the line, and their lowest-to-highest range as a faint band, so a short drop still shows up without dragging the whole line down.
+- **Time axis on the log's clock**: every sample is stamped with your computer's local time, the same clock the game uses for the timestamps in its log (`SpaceEngineers_*.log`). Each chart has a small tick at every whole minute, and every other tick (the even minutes) is taller. Clock times (`HH:mm`) go under the bottom chart on the tall ticks: on each one when there is room, otherwise every 10 minutes or so on round times. To find what happened at a dip, look up that time in the log.
+- **Loading screens show as gaps**: the game doesn't run plugins while it loads, so there are no samples then. More than 5 seconds without samples leaves a gap in the line instead of joining across it.
 - Until the history has filled up, the graph stretches what it has across its width. The title says how much that is, for example "last 2 min (fills up to 45 min)".
 - The per-pixel values are worked out again only when a new sample arrives (four times a second), not every frame.
 - Changing worlds clears the sim speed history. The FPS history carries on.
 
 ## How it works
 
-- `StatsHistory.cs` samples four times a second on the main thread, from `Plugin.Update`:
+- `StatsHistory.cs` samples four times a second on the main thread, from `Plugin.Update`, and stamps each sample with `DateTime.Now` (local time, as in the game log):
   - FPS from `MyFpsManager.GetFps()`
   - client sim speed from `MyPhysics.SimulationRatio`
   - server sim speed from `Sync.ServerSimulationRatio`, only when joined to someone else's server (`MyMultiplayer.Static` exists and isn't the server)

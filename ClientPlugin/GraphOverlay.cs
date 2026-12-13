@@ -30,6 +30,8 @@ internal class GraphOverlay : MyGuiScreenDebugBase
     private static readonly Color GridLine = new(255, 255, 255, 40);
     private static readonly Color TextColor = new(230, 230, 230, 255);
     private static readonly Color DimText = new(160, 160, 160, 255);
+    private static readonly Color TickColor = new(255, 255, 255, 70);
+    private static readonly Color MarkedTickColor = new(255, 255, 255, 150);
 
     private static readonly Color FpsColor = new(90, 220, 90, 255);
     private static readonly Color ClientSimColor = new(80, 190, 255, 255);
@@ -87,15 +89,17 @@ internal class GraphOverlay : MyGuiScreenDebugBase
 
         // DrawString already scales text with the screen, so only the user's size applies here.
         var textScale = 0.62f * Math.Max(0.5f, config.Scale);
+        var labelScale = textScale * 0.8f;
         var lineHeight = LineHeight(textScale);
-        var smallHeight = LineHeight(textScale * 0.8f);
+        var smallHeight = LineHeight(labelScale);
 
         var pad = Px(10);
         var header = lineHeight + Px(4);
         var chartHeight = Px(80);
         var gap = Px(8);
+        var timeRow = smallHeight + Px(3);
         var width = Px(440);
-        var height = pad + header + charts * (header + chartHeight + gap) - gap + pad;
+        var height = pad + header + charts * (header + chartHeight + gap) - gap + timeRow + pad;
         var margin = Px(12);
 
         var right = config.Corner is PanelCorner.TopRight or PanelCorner.BottomRight;
@@ -105,23 +109,51 @@ internal class GraphOverlay : MyGuiScreenDebugBase
 
         Rect(x, y, width, height, Background);
 
-        Text(Title(config), x + pad, y + pad, textScale, TextColor);
+        // One time window for every chart, so their minute ticks line up.
+        var hasWindow = TimeWindow(out var windowStart, out var windowEnd);
+        Text(Title(hasWindow, windowStart, windowEnd), x + pad, y + pad, textScale, TextColor);
 
-        var cx = x + pad;
-        var cw = width - 2 * pad;
+        // One label margin for every chart too, wide enough for the widest top value.
+        if (showFps) FpsData.Refresh();
+        if (showClient) ClientSimData.Refresh();
+        if (showServer) ServerSimData.Refresh();
+        var gutter = 0;
+        if (showFps) gutter = Math.Max(gutter, TextWidth(FpsData.Top.ToString(FpsData.Format), labelScale));
+        if (showClient) gutter = Math.Max(gutter, TextWidth(ClientSimData.Top.ToString(ClientSimData.Format), labelScale));
+        if (showServer) gutter = Math.Max(gutter, TextWidth(ServerSimData.Top.ToString(ServerSimData.Format), labelScale));
+        gutter += Px(8);
+
+        var layout = new ChartLayout
+        {
+            X = x + pad,
+            W = width - 2 * pad,
+            Header = header,
+            H = chartHeight,
+            Thickness = Px(2),
+            TextScale = textScale,
+            LabelScale = labelScale,
+            SmallHeight = smallHeight,
+            PlotX = x + pad + gutter,
+            PlotW = width - 2 * pad - gutter - Px(2),
+            MinorTick = Px(3),
+            MarkedTick = Px(7),
+            HasWindow = hasWindow,
+            WindowStart = windowStart,
+            WindowEnd = windowEnd,
+        };
+
         var cy = y + pad + header;
-        var thickness = Px(2);
 
         if (showFps)
         {
-            Chart("FPS", FpsData, FpsColor, null, cx, cy, cw, header, chartHeight, thickness, textScale, smallHeight);
+            Chart("FPS", FpsData, FpsColor, null, cy, layout);
             cy += header + chartHeight + gap;
         }
 
         if (showClient)
         {
             var note = StatsHistory.InWorld ? null : "Not in a world";
-            Chart("Client sim speed", ClientSimData, ClientSimColor, note, cx, cy, cw, header, chartHeight, thickness, textScale, smallHeight);
+            Chart("Client sim speed", ClientSimData, ClientSimColor, note, cy, layout);
             cy += header + chartHeight + gap;
         }
 
@@ -132,30 +164,53 @@ internal class GraphOverlay : MyGuiScreenDebugBase
                 note = "Not in a world";
             else if (!StatsHistory.HasRemoteServer)
                 note = "Single player or hosting: same as client";
-            Chart("Server sim speed", ServerSimData, ServerSimColor, note, cx, cy, cw, header, chartHeight, thickness, textScale, smallHeight);
+            Chart("Server sim speed", ServerSimData, ServerSimColor, note, cy, layout);
+            cy += header + chartHeight + gap;
         }
+
+        TimeLabels(cy - gap + Px(2), layout, Px(8));
     }
 
-    private static void Chart(string title, ChartData data, Color color, string note,
-        int x, int y, int w, int headerHeight, int h, int thickness, float textScale, int smallHeight)
+    private struct ChartLayout
     {
-        data.Refresh();
-        var series = data.Series;
+        public int X, W, Header, H, Thickness, SmallHeight, PlotX, PlotW, MinorTick, MarkedTick;
+        public float TextScale, LabelScale;
+        public bool HasWindow;
+        public long WindowStart, WindowEnd;
+
+        public int TimeX(long time) =>
+            PlotX + (int)Math.Round((time - WindowStart) / (double)(WindowEnd - WindowStart) * PlotW);
+    }
+
+    // The newest FPS sample (taken all the time, also on the menus) ends the window. It goes
+    // back the history length, or to the oldest sample while the history fills up.
+    private static bool TimeWindow(out long start, out long end)
+    {
+        var fps = StatsHistory.Fps;
+        start = end = 0;
+        if (fps.Count == 0)
+            return false;
+
+        end = fps.LatestTime;
+        start = Math.Max(fps.Time(0), end - StatsHistory.HistoryMinutes * TimeSpan.TicksPerMinute);
+        start = Math.Min(start, end - 10 * TimeSpan.TicksPerSecond);
+        return true;
+    }
+
+    private static void Chart(string title, ChartData data, Color color, string note, int y, ChartLayout l)
+    {
         var format = data.Format;
         var top = data.Top;
-        var gridValue = data.GridValue;
-        Text(title, x, y, textScale, color);
-        Text(data.ValuesText, x + w, y, textScale, TextColor, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_TOP);
+        Text(title, l.X, y, l.TextScale, color);
+        Text(data.ValuesText, l.X + l.W, y, l.TextScale, TextColor, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_TOP);
 
-        var cy = y + headerHeight;
-        Rect(x, cy, w, h, ChartBackground);
+        var cy = y + l.Header;
+        var h = l.H;
+        var thickness = l.Thickness;
+        Rect(l.X, cy, l.W, h, ChartBackground);
 
         // Axis labels go in a margin on the left, so they never cover the line.
-        var labelScale = textScale * 0.8f;
-        var gutter = TextWidth(top.ToString(format), labelScale) + 8;
-        var plotX = x + gutter;
-        var plotW = w - gutter - thickness;
-        var headroom = smallHeight / 2 + 1;
+        var headroom = l.SmallHeight / 2 + 1;
         var plotTop = cy + headroom;
         var plotH = h - headroom - thickness;
 
@@ -165,41 +220,49 @@ internal class GraphOverlay : MyGuiScreenDebugBase
             return plotTop + plotH - (int)Math.Round(clamped / top * plotH);
         }
 
-        foreach (var value in new[] { top, gridValue })
+        foreach (var value in new[] { top, data.GridValue })
         {
             var lineY = Y(value);
-            Rect(plotX, lineY, plotW + thickness, 1, GridLine);
-            Text(value.ToString(format), plotX - 4, lineY - smallHeight / 2, labelScale, DimText,
+            Rect(l.PlotX, lineY, l.PlotW + thickness, 1, GridLine);
+            Text(value.ToString(format), l.PlotX - 4, lineY - l.SmallHeight / 2, l.LabelScale, DimText,
                 MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_TOP);
         }
 
-        if (note != null && series.Count == 0)
+        if (l.HasWindow)
+            MinuteTicks(cy + h, l);
+
+        if (note != null && data.Series.Count == 0)
         {
-            Text(note, plotX + plotW / 2, cy + h / 2, textScale, DimText, MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER);
+            Text(note, l.PlotX + l.PlotW / 2, cy + h / 2, l.TextScale, DimText, MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER);
             return;
         }
 
-        if (series.Count < 2)
+        if (!l.HasWindow || data.Series.Count == 0)
             return;
 
         // At most one point per two pixels. On a long history each point covers many samples:
         // the line is their average and a faint band shows their range, so short drops
         // still show without making the whole line look like the worst moment.
-        var points = data.Points(Math.Max(1, plotW / 2));
+        var points = data.Points(Math.Max(1, l.PlotW / 2), l.WindowStart, l.WindowEnd);
         var band = new Color(color.R, color.G, color.B, 70);
 
         var prevY = -1;
         for (var p = 0; p < points; p++)
         {
-            var min = data.Min[p];
             var mean = data.Mean[p];
-            var max = data.Max[p];
-            var x0 = plotX + (int)Math.Round(p * plotW / (double)points);
-            var x1 = plotX + (int)Math.Round((p + 1) * plotW / (double)points);
+            if (float.IsNaN(mean))
+            {
+                // No samples here: before this chart's history starts, or a loading screen.
+                prevY = -1;
+                continue;
+            }
+
+            var x0 = l.PlotX + (int)Math.Round(p * l.PlotW / (double)points);
+            var x1 = l.PlotX + (int)Math.Round((p + 1) * l.PlotW / (double)points);
             var segment = Math.Max(1, x1 - x0);
 
-            var yMin = Y(min);
-            var yMax = Y(max);
+            var yMin = Y(data.Min[p]);
+            var yMax = Y(data.Max[p]);
             if (yMin > yMax)
                 Rect(x0, yMax, segment, yMin - yMax + thickness, band);
 
@@ -212,11 +275,67 @@ internal class GraphOverlay : MyGuiScreenDebugBase
         }
     }
 
-    // "last 45 min", or while the history is still filling up, how much it holds so far.
-    private static string Title(Config config)
+    // A tick at the bottom of the chart for every whole minute of the log's clock. Every
+    // other one (the even minutes) is taller.
+    private static void MinuteTicks(int bottom, ChartLayout l)
     {
-        var limit = Math.Max(1, Math.Min(120, config.HistoryMinutes));
-        var held = StatsHistory.Fps.Count * StatsHistory.SampleSeconds;
+        const long minute = TimeSpan.TicksPerMinute;
+        for (var t = (l.WindowStart + minute - 1) / minute * minute; t <= l.WindowEnd; t += minute)
+        {
+            var marked = t / minute % 2 == 0;
+            var height = marked ? l.MarkedTick : l.MinorTick;
+            var tx = Math.Min(l.TimeX(t), l.PlotX + l.PlotW);
+            Rect(tx, bottom - height, 1, height, marked ? MarkedTickColor : TickColor);
+        }
+    }
+
+    // Clock times under the last chart, on marked ticks. Every marked tick gets one when
+    // there is room, otherwise every 4, 6, 10, 20, 30 or 60 minutes, on round times.
+    private static void TimeLabels(int y, ChartLayout l, int spacing)
+    {
+        if (!l.HasWindow)
+            return;
+
+        const long minute = TimeSpan.TicksPerMinute;
+        var labelWidth = TextWidth("00:00", l.LabelScale);
+        var pixelsPerMinute = l.PlotW * minute / (double)(l.WindowEnd - l.WindowStart);
+        var every = 0;
+        foreach (var candidate in LabelIntervals)
+        {
+            if (candidate * pixelsPerMinute >= labelWidth + spacing)
+            {
+                every = candidate;
+                break;
+            }
+        }
+
+        if (every == 0)
+            return;
+
+        for (var t = (l.WindowStart + minute - 1) / minute * minute; t <= l.WindowEnd; t += minute)
+        {
+            if (t / minute % every != 0)
+                continue;
+
+            var tx = l.TimeX(t);
+            if (tx - labelWidth / 2 < l.X || tx + labelWidth / 2 > l.X + l.W)
+                continue;
+
+            Text(new DateTime(t).ToString("HH:mm"), tx, y, l.LabelScale, DimText,
+                MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_TOP);
+        }
+    }
+
+    private static readonly int[] LabelIntervals = { 2, 4, 6, 10, 20, 30, 60 };
+
+    // "last 45 min", or while the history is still filling up, how much it holds so far.
+    private static string Title(bool hasWindow, long start, long end)
+    {
+        var limit = StatsHistory.HistoryMinutes;
+        if (!hasWindow)
+            return "Performance";
+
+        var held = (end - start) / (double)TimeSpan.TicksPerSecond;
         if (held >= limit * 60 - 1)
             return $"Performance, last {limit} min";
         var heldText = held < 120 ? $"{(int)held} s" : $"{(int)(held / 60)} min";
@@ -262,9 +381,6 @@ internal sealed class ChartData
     public float[] Max = new float[0];
 
     private int summaryVersion = -1;
-    private int pointsVersion = -1;
-    private int maxPoints = -1;
-    private int points;
 
     public ChartData(Series series, string format, bool isFps)
     {
@@ -298,44 +414,80 @@ internal sealed class ChartData
         ValuesText = $"now {Series.Latest.ToString(Format)}   avg {avg.ToString(Format)}   low {low.ToString(Format)}";
     }
 
-    // Splits the history into at most maxPoints buckets; returns how many.
-    public int Points(int maxPoints)
+    // Samples further apart than this are a gap (a loading screen), not a slow frame.
+    private const long GapTicks = 5 * TimeSpan.TicksPerSecond;
+
+    private int pointsVersion = -1;
+    private int maxPoints = -1;
+    private long pointsStart, pointsEnd;
+
+    // Splits the time window into maxPoints equal slices; each gets the min, average and
+    // max of the samples taken in it, or NaN when there is no data for it.
+    public int Points(int maxPoints, long windowStart, long windowEnd)
     {
-        var wanted = Math.Min(Series.Count, maxPoints);
-        if (pointsVersion == Series.Version && this.maxPoints == maxPoints)
-            return points;
+        if (pointsVersion == Series.Version && this.maxPoints == maxPoints && pointsStart == windowStart && pointsEnd == windowEnd)
+            return maxPoints;
         pointsVersion = Series.Version;
         this.maxPoints = maxPoints;
-        points = wanted;
+        pointsStart = windowStart;
+        pointsEnd = windowEnd;
 
-        if (Min.Length < points)
+        if (Min.Length < maxPoints)
         {
-            Min = new float[points];
-            Mean = new float[points];
-            Max = new float[points];
+            Min = new float[maxPoints];
+            Mean = new float[maxPoints];
+            Max = new float[maxPoints];
+            counts = new int[maxPoints];
         }
 
-        var perPoint = Series.Count / (double)Math.Max(1, points);
-        for (var p = 0; p < points; p++)
+        for (var p = 0; p < maxPoints; p++)
         {
-            var from = Math.Min((int)(p * perPoint), Series.Count - 1);
-            var to = Math.Min(Math.Max(from + 1, (int)((p + 1) * perPoint)), Series.Count);
-            var min = float.MaxValue;
-            var max = float.MinValue;
-            double sum = 0;
-            for (var i = from; i < to; i++)
+            Min[p] = float.MaxValue;
+            Max[p] = float.MinValue;
+            Mean[p] = 0f;
+            counts[p] = 0;
+        }
+
+        var span = (double)(windowEnd - windowStart);
+        var previousPoint = -1;
+        var previousTime = 0L;
+        var previousValue = 0f;
+        for (var i = 0; i < Series.Count; i++)
+        {
+            var t = Series.Time(i);
+            if (t < windowStart)
+                continue;
+
+            var v = Series[i];
+            var p = Math.Min(maxPoints - 1, (int)((t - windowStart) / span * maxPoints));
+
+            // Slices the samples skipped over (shorter history than pixels) keep the previous
+            // value, unless the samples are far enough apart to be a gap.
+            if (previousPoint >= 0 && p > previousPoint + 1 && t - previousTime <= GapTicks)
             {
-                var v = Series[i];
-                sum += v;
-                if (v < min) min = v;
-                if (v > max) max = v;
+                for (var q = previousPoint + 1; q < p; q++)
+                    Put(q, previousValue);
             }
 
-            Min[p] = min;
-            Mean[p] = (float)(sum / (to - from));
-            Max[p] = max;
+            Put(p, v);
+            previousPoint = p;
+            previousTime = t;
+            previousValue = v;
         }
 
-        return points;
+        for (var p = 0; p < maxPoints; p++)
+            Mean[p] = counts[p] == 0 ? float.NaN : Mean[p] / counts[p];
+
+        return maxPoints;
+    }
+
+    private int[] counts = new int[0];
+
+    private void Put(int p, float v)
+    {
+        if (v < Min[p]) Min[p] = v;
+        if (v > Max[p]) Max[p] = v;
+        Mean[p] += v;
+        counts[p]++;
     }
 }

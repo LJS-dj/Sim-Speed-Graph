@@ -8,10 +8,12 @@ using Sandbox.Game.World;
 
 namespace ClientPlugin;
 
-// A fixed-size ring of samples, oldest first.
+// A fixed-size ring of samples, oldest first. Each sample keeps the local time it was
+// taken at (DateTime ticks), the same clock the game's log uses for its timestamps.
 internal sealed class Series
 {
     private float[] values;
+    private long[] times;
     private int start;
 
     public int Count { get; private set; }
@@ -22,25 +24,33 @@ internal sealed class Series
     public Series(int capacity)
     {
         values = new float[Math.Max(1, capacity)];
+        times = new long[values.Length];
     }
 
     public float this[int index] => values[(start + index) % values.Length];
 
+    public long Time(int index) => times[(start + index) % times.Length];
+
     public float Latest => Count == 0 ? float.NaN : this[Count - 1];
 
-    public void Add(float value)
+    public long LatestTime => Count == 0 ? 0 : Time(Count - 1);
+
+    public void Add(float value, long time)
     {
+        int slot;
         if (Count < values.Length)
         {
-            values[(start + Count) % values.Length] = value;
+            slot = (start + Count) % values.Length;
             Count++;
         }
         else
         {
-            values[start] = value;
+            slot = start;
             start = (start + 1) % values.Length;
         }
 
+        values[slot] = value;
+        times[slot] = time;
         Version++;
     }
 
@@ -59,11 +69,16 @@ internal sealed class Series
             return;
 
         var keep = Math.Min(Count, capacity);
-        var resized = new float[capacity];
+        var resizedValues = new float[capacity];
+        var resizedTimes = new long[capacity];
         for (var i = 0; i < keep; i++)
-            resized[i] = this[Count - keep + i];
+        {
+            resizedValues[i] = this[Count - keep + i];
+            resizedTimes[i] = Time(Count - keep + i);
+        }
 
-        values = resized;
+        values = resizedValues;
+        times = resizedTimes;
         start = 0;
         Count = keep;
         Version++;
@@ -105,6 +120,7 @@ internal static class StatsHistory
     private static readonly Stopwatch Clock = Stopwatch.StartNew();
     private static double nextSample;
     private static MySession lastSession;
+    private static long lastTime;
 
     // Joined to someone else's server: only then is there a separate server sim speed.
     // In single player and when hosting, the server is this game.
@@ -112,8 +128,9 @@ internal static class StatsHistory
 
     public static bool InWorld => MySession.Static != null;
 
-    private static int Capacity() =>
-        (int)Math.Ceiling(Math.Max(1, Math.Min(120, Config.Current.HistoryMinutes)) * 60 / SampleSeconds);
+    public static int HistoryMinutes => Math.Max(1, Math.Min(120, Config.Current.HistoryMinutes));
+
+    private static int Capacity() => (int)Math.Ceiling(HistoryMinutes * 60 / SampleSeconds);
 
     // Called every frame from Plugin.Update.
     public static void Update()
@@ -139,15 +156,20 @@ internal static class StatsHistory
             lastSession = session;
         }
 
-        Fps.Add(MyFpsManager.GetFps());
+        // Local time, as in the game's log. Never let it run backwards (clock changes),
+        // the graph expects samples in time order.
+        var time = Math.Max(DateTime.Now.Ticks, lastTime);
+        lastTime = time;
+
+        Fps.Add(MyFpsManager.GetFps(), time);
 
         if (session == null)
             return;
 
-        ClientSim.Add(MyPhysics.SimulationRatio);
+        ClientSim.Add(MyPhysics.SimulationRatio, time);
 
         if (HasRemoteServer)
-            ServerSim.Add(Sync.ServerSimulationRatio);
+            ServerSim.Add(Sync.ServerSimulationRatio, time);
         else
             ServerSim.Clear();
     }
