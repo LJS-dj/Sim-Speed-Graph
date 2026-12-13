@@ -13,7 +13,7 @@ public class Config : INotifyPropertyChanged
     #region Options
 
     private Binding toggleKey = new Binding(MyKeys.G, ctrl: true, alt: true);
-    private int historySeconds = 120;
+    private int historyMinutes = 45;
     private float scale = 1f;
     private PanelCorner corner = PanelCorner.TopRight;
     private bool hideWithHud;
@@ -42,11 +42,11 @@ public class Config : INotifyPropertyChanged
     }
 
     [Separator("Graph")]
-    [Slider(30f, 300f, 10f, SliderAttribute.SliderType.Integer, label: "History", description: "How far back the graph goes", unit: "s")]
-    public int HistorySeconds
+    [Slider(1f, 60f, 1f, SliderAttribute.SliderType.Integer, label: "History", description: "How far back the graph goes", unit: "min")]
+    public int HistoryMinutes
     {
-        get => historySeconds;
-        set => SetField(ref historySeconds, value);
+        get => historyMinutes;
+        set => SetField(ref historyMinutes, value);
     }
 
     [Slider(0.5f, 2f, 0.1f, SliderAttribute.SliderType.Float, label: "Size", description: "Size of the graph panel")]

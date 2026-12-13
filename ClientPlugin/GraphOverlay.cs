@@ -35,6 +35,10 @@ internal class GraphOverlay : MyGuiScreenDebugBase
     private static readonly Color ClientSimColor = new(80, 190, 255, 255);
     private static readonly Color ServerSimColor = new(255, 165, 60, 255);
 
+    private static readonly ChartData FpsData = new(StatsHistory.Fps, "0", isFps: true);
+    private static readonly ChartData ClientSimData = new(StatsHistory.ClientSim, "0.00", isFps: false);
+    private static readonly ChartData ServerSimData = new(StatsHistory.ServerSim, "0.00", isFps: false);
+
     public GraphOverlay() : base(new Vector2(0.5f, 0.5f), default(Vector2), null, isTopMostScreen: true)
     {
         m_isTopMostScreen = true;
@@ -101,7 +105,7 @@ internal class GraphOverlay : MyGuiScreenDebugBase
 
         Rect(x, y, width, height, Background);
 
-        Text($"Performance, last {config.HistorySeconds} s", x + pad, y + pad, textScale, TextColor);
+        Text(Title(config), x + pad, y + pad, textScale, TextColor);
 
         var cx = x + pad;
         var cw = width - 2 * pad;
@@ -110,60 +114,38 @@ internal class GraphOverlay : MyGuiScreenDebugBase
 
         if (showFps)
         {
-            StatsHistory.Fps.Summary(out var avg, out var low);
-            var top = FpsTop(StatsHistory.Fps);
-            Chart("FPS", StatsHistory.Fps, FpsColor, top, top / 2f, "0", avg, low, null,
-                cx, cy, cw, header, chartHeight, thickness, textScale, smallHeight);
+            Chart("FPS", FpsData, FpsColor, null, cx, cy, cw, header, chartHeight, thickness, textScale, smallHeight);
             cy += header + chartHeight + gap;
         }
 
         if (showClient)
         {
-            StatsHistory.ClientSim.Summary(out var avg, out var low);
             var note = StatsHistory.InWorld ? null : "Not in a world";
-            Chart("Client sim speed", StatsHistory.ClientSim, ClientSimColor, SimTop(StatsHistory.ClientSim), 0.5f, "0.00", avg, low, note,
-                cx, cy, cw, header, chartHeight, thickness, textScale, smallHeight);
+            Chart("Client sim speed", ClientSimData, ClientSimColor, note, cx, cy, cw, header, chartHeight, thickness, textScale, smallHeight);
             cy += header + chartHeight + gap;
         }
 
         if (showServer)
         {
-            StatsHistory.ServerSim.Summary(out var avg, out var low);
             string note = null;
             if (!StatsHistory.InWorld)
                 note = "Not in a world";
             else if (!StatsHistory.HasRemoteServer)
                 note = "Single player or hosting: same as client";
-            Chart("Server sim speed", StatsHistory.ServerSim, ServerSimColor, SimTop(StatsHistory.ServerSim), 0.5f, "0.00", avg, low, note,
-                cx, cy, cw, header, chartHeight, thickness, textScale, smallHeight);
+            Chart("Server sim speed", ServerSimData, ServerSimColor, note, cx, cy, cw, header, chartHeight, thickness, textScale, smallHeight);
         }
     }
 
-    private static float FpsTop(Series series)
+    private static void Chart(string title, ChartData data, Color color, string note,
+        int x, int y, int w, int headerHeight, int h, int thickness, float textScale, int smallHeight)
     {
-        var max = 60f;
-        for (var i = 0; i < series.Count; i++)
-            max = Math.Max(max, series[i]);
-        return (float)Math.Ceiling(max / 30f) * 30f;
-    }
-
-    private static float SimTop(Series series)
-    {
-        var max = 1f;
-        for (var i = 0; i < series.Count; i++)
-            max = Math.Max(max, series[i]);
-        return (float)Math.Ceiling(max * 10f) / 10f;
-    }
-
-    private static void Chart(string title, Series series, Color color, float top, float gridValue, string format,
-        float avg, float low, string note, int x, int y, int w, int headerHeight, int h, int thickness, float textScale, int smallHeight)
-    {
-        var current = series.Latest;
-        var values = series.Count == 0
-            ? "-"
-            : $"now {current.ToString(format)}   avg {avg.ToString(format)}   low {low.ToString(format)}";
+        data.Refresh();
+        var series = data.Series;
+        var format = data.Format;
+        var top = data.Top;
+        var gridValue = data.GridValue;
         Text(title, x, y, textScale, color);
-        Text(values, x + w, y, textScale, TextColor, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_TOP);
+        Text(data.ValuesText, x + w, y, textScale, TextColor, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_TOP);
 
         var cy = y + headerHeight;
         Rect(x, cy, w, h, ChartBackground);
@@ -200,37 +182,45 @@ internal class GraphOverlay : MyGuiScreenDebugBase
         if (series.Count < 2)
             return;
 
-        // One point per two pixels at most; each point keeps the lowest sample it covers,
-        // so short drops still show on a long history.
-        var points = Math.Min(series.Count, Math.Max(2, plotW / 2));
-        var perPoint = series.Count / (double)points;
-        var stepX = plotW / (double)(points - 1);
+        // At most one point per two pixels. On a long history each point covers many samples:
+        // the line is their average and a faint band shows their range, so short drops
+        // still show without making the whole line look like the worst moment.
+        var points = data.Points(Math.Max(1, plotW / 2));
+        var band = new Color(color.R, color.G, color.B, 70);
 
-        var prevX = plotX;
-        var prevY = Y(Lowest(series, 0, perPoint));
-        for (var p = 1; p < points; p++)
+        var prevY = -1;
+        for (var p = 0; p < points; p++)
         {
-            var px = plotX + (int)Math.Round(p * stepX);
-            var py = Y(Lowest(series, p, perPoint));
+            var min = data.Min[p];
+            var mean = data.Mean[p];
+            var max = data.Max[p];
+            var x0 = plotX + (int)Math.Round(p * plotW / (double)points);
+            var x1 = plotX + (int)Math.Round((p + 1) * plotW / (double)points);
+            var segment = Math.Max(1, x1 - x0);
 
-            // Step line: across at the previous value, then up or down to the new one.
-            Rect(prevX, prevY, Math.Max(thickness, px - prevX), thickness, color);
-            Rect(px, Math.Min(prevY, py), thickness, Math.Abs(py - prevY) + thickness, color);
+            var yMin = Y(min);
+            var yMax = Y(max);
+            if (yMin > yMax)
+                Rect(x0, yMax, segment, yMin - yMax + thickness, band);
 
-            prevX = px;
-            prevY = py;
+            // Step line: up or down to the new value, then across it.
+            var yAvg = Y(mean);
+            if (prevY >= 0 && prevY != yAvg)
+                Rect(x0, Math.Min(prevY, yAvg), thickness, Math.Abs(yAvg - prevY) + thickness, color);
+            Rect(x0, yAvg, segment, thickness, color);
+            prevY = yAvg;
         }
     }
 
-    private static float Lowest(Series series, int point, double perPoint)
+    // "last 45 min", or while the history is still filling up, how much it holds so far.
+    private static string Title(Config config)
     {
-        var from = (int)(point * perPoint);
-        var to = Math.Max(from + 1, (int)((point + 1) * perPoint));
-        to = Math.Min(to, series.Count);
-        var min = float.MaxValue;
-        for (var i = from; i < to; i++)
-            min = Math.Min(min, series[i]);
-        return min == float.MaxValue ? series[series.Count - 1] : min;
+        var limit = Math.Max(1, Math.Min(120, config.HistoryMinutes));
+        var held = StatsHistory.Fps.Count * StatsHistory.SampleSeconds;
+        if (held >= limit * 60 - 1)
+            return $"Performance, last {limit} min";
+        var heldText = held < 120 ? $"{(int)held} s" : $"{(int)(held / 60)} min";
+        return $"Performance, last {heldText} (fills up to {limit} min)";
     }
 
     private static int TextWidth(string text, float scale)
@@ -253,5 +243,99 @@ internal class GraphOverlay : MyGuiScreenDebugBase
     {
         var position = MyGuiManager.GetNormalizedCoordinateFromScreenCoordinate(new Vector2(x, y));
         MyGuiManager.DrawString(Font, text, position, scale, color, align);
+    }
+}
+
+// Everything a chart needs from its series, worked out again only when a new sample
+// arrives (four times a second) or the graph's width changes, not on every frame.
+internal sealed class ChartData
+{
+    public readonly Series Series;
+    public readonly string Format;
+    private readonly bool isFps;
+
+    public float Top { get; private set; } = 1f;
+    public float GridValue { get; private set; } = 0.5f;
+    public string ValuesText { get; private set; } = "-";
+    public float[] Min = new float[0];
+    public float[] Mean = new float[0];
+    public float[] Max = new float[0];
+
+    private int summaryVersion = -1;
+    private int pointsVersion = -1;
+    private int maxPoints = -1;
+    private int points;
+
+    public ChartData(Series series, string format, bool isFps)
+    {
+        Series = series;
+        Format = format;
+        this.isFps = isFps;
+    }
+
+    // Called before Top, GridValue and ValuesText are read.
+    public void Refresh()
+    {
+        if (summaryVersion == Series.Version)
+            return;
+        summaryVersion = Series.Version;
+
+        var highest = isFps ? 60f : 1f;
+        for (var i = 0; i < Series.Count; i++)
+            highest = Math.Max(highest, Series[i]);
+
+        // FPS: a multiple of 30, with a grid line at half. Sim speed: a tenth, grid line at 0.50.
+        Top = isFps ? (float)Math.Ceiling(highest / 30f) * 30f : (float)Math.Ceiling(highest * 10f) / 10f;
+        GridValue = isFps ? Top / 2f : 0.5f;
+
+        if (Series.Count == 0)
+        {
+            ValuesText = "-";
+            return;
+        }
+
+        Series.Summary(out var avg, out var low);
+        ValuesText = $"now {Series.Latest.ToString(Format)}   avg {avg.ToString(Format)}   low {low.ToString(Format)}";
+    }
+
+    // Splits the history into at most maxPoints buckets; returns how many.
+    public int Points(int maxPoints)
+    {
+        var wanted = Math.Min(Series.Count, maxPoints);
+        if (pointsVersion == Series.Version && this.maxPoints == maxPoints)
+            return points;
+        pointsVersion = Series.Version;
+        this.maxPoints = maxPoints;
+        points = wanted;
+
+        if (Min.Length < points)
+        {
+            Min = new float[points];
+            Mean = new float[points];
+            Max = new float[points];
+        }
+
+        var perPoint = Series.Count / (double)Math.Max(1, points);
+        for (var p = 0; p < points; p++)
+        {
+            var from = Math.Min((int)(p * perPoint), Series.Count - 1);
+            var to = Math.Min(Math.Max(from + 1, (int)((p + 1) * perPoint)), Series.Count);
+            var min = float.MaxValue;
+            var max = float.MinValue;
+            double sum = 0;
+            for (var i = from; i < to; i++)
+            {
+                var v = Series[i];
+                sum += v;
+                if (v < min) min = v;
+                if (v > max) max = v;
+            }
+
+            Min[p] = min;
+            Mean[p] = (float)(sum / (to - from));
+            Max[p] = max;
+        }
+
+        return points;
     }
 }

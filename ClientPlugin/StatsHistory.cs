@@ -16,6 +16,9 @@ internal sealed class Series
 
     public int Count { get; private set; }
 
+    // Goes up on every change, so the graph only recomputes when there is new data.
+    public int Version { get; private set; }
+
     public Series(int capacity)
     {
         values = new float[Math.Max(1, capacity)];
@@ -37,12 +40,15 @@ internal sealed class Series
             values[start] = value;
             start = (start + 1) % values.Length;
         }
+
+        Version++;
     }
 
     public void Clear()
     {
         start = 0;
         Count = 0;
+        Version++;
     }
 
     // Keeps the newest samples that still fit.
@@ -60,6 +66,7 @@ internal sealed class Series
         values = resized;
         start = 0;
         Count = keep;
+        Version++;
     }
 
     // Average and lowest value over the stored samples.
@@ -106,7 +113,7 @@ internal static class StatsHistory
     public static bool InWorld => MySession.Static != null;
 
     private static int Capacity() =>
-        (int)Math.Ceiling(Math.Max(10, Math.Min(3600, Config.Current.HistorySeconds)) / SampleSeconds);
+        (int)Math.Ceiling(Math.Max(1, Math.Min(120, Config.Current.HistoryMinutes)) * 60 / SampleSeconds);
 
     // Called every frame from Plugin.Update.
     public static void Update()

@@ -6,7 +6,7 @@ A Space Engineers client plugin for [Pulsar](https://github.com/SpaceGT/Pulsar).
 - **Client sim speed**: how fast your game is simulating the world (1.00 is full speed)
 - **Server sim speed**: the simulation speed the server reports, when you're joined to a server
 
-Each graph shows the current value, the average and the lowest value over the history (two minutes by default). The plugin records in the background from the moment the game starts, so the graph already has history when you open it.
+Each graph shows the current value, the average and the lowest value over the history (45 minutes by default, up to an hour). The plugin records in the background from the moment the game starts, so the graph already has history when you open it.
 
 The panel never takes the mouse or keyboard, so you keep playing while it's open. It works in a world and on the main menu (FPS only there).
 
@@ -16,7 +16,7 @@ Plugins menu → Sim Speed Graph:
 
 - Show or hide key (Ctrl+Alt+G). Ctrl, Alt and Shift must match the binding. Right click to unbind.
 - Show or hide the graph now (button)
-- History, 30 to 300 s (120 s)
+- History, 1 to 60 min (45 min)
 - Size, 0.5 to 2 (1)
 - Screen corner (top right)
 - Hide with the HUD (off): hides the panel while the HUD is hidden in a world
@@ -25,7 +25,9 @@ Plugins menu → Sim Speed Graph:
 ## Notes
 
 - **Single player and hosting**: the server is your own game, so there is no separate server value. The server chart says so instead of repeating the client line.
-- **Lowest values stay visible**: when the history has more samples than the graph has pixels, each point shows the lowest sample it covers, so a short drop still shows up.
+- **Long histories**: 45 minutes is about 10,800 samples per chart, many more than the graph has pixels. Each point then shows the average of the samples it covers as the line, and their lowest-to-highest range as a faint band, so a short drop still shows up without dragging the whole line down.
+- Until the history has filled up, the graph stretches what it has across its width. The title says how much that is, for example "last 2 min (fills up to 45 min)".
+- The per-pixel values are worked out again only when a new sample arrives (four times a second), not every frame.
 - Changing worlds clears the sim speed history. The FPS history carries on.
 
 ## How it works
