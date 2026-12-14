@@ -1,14 +1,24 @@
 # Sim Speed Graph
 
-A Space Engineers client plugin for [Pulsar](https://github.com/SpaceGT/Pulsar). Press **[** and **]** at the same time to show or hide a small panel with live graphs of:
+A Space Engineers client plugin for [Pulsar](https://github.com/SpaceGT/Pulsar). Press **[** and **]** at the same time to show or hide live graphs of:
 
 - **FPS**: frames per second drawn by your game
 - **Client sim speed**: how fast your game is simulating the world (1.00 is full speed)
 - **Server sim speed**: the simulation speed the server reports, when you're joined to a server
 
-Each graph shows the current value, the average and the lowest value over the history (45 minutes by default, up to an hour). The plugin records in the background from the moment the game starts, so the graph already has history when you open it.
+The history goes back 45 minutes by default (up to an hour). The plugin records in the background from the moment the game starts, so the graph already has history when you open it. It never takes the mouse or keyboard, and works in a world and on the main menu (FPS only there).
 
-The panel never takes the mouse or keyboard, so you keep playing while it's open. It works in a world and on the main menu (FPS only there).
+Two views (the View setting):
+
+- **Full screen** (default): darkens the screen and fills it with the three charts, with all the detail:
+  - FPS: now, average, 1% low, min and max. Sim speeds: now, average, min, max, and how much of the time it was under 0.90.
+  - Grid lines every 0.10 for sim speed (labelled every 0.20), and in round steps for FPS.
+  - A tick at every minute, a taller one and a faint line up the charts at every other minute, and clock times under the bottom chart.
+  - A marker where a world was loaded or left, with its name.
+  - The current world (single player, hosting or joined a server) and the clock at the top.
+- **Corner panel**: a small panel in a corner with the current value, average and lowest value, for keeping an eye on things while you play.
+
+Sim speed charts go up to 1.00, full speed. The game sometimes reports a little over 1.00 (1.01); that's drawn on the top line, and the numbers show the real value.
 
 ## Settings
 
@@ -17,10 +27,11 @@ Plugins menu → Sim Speed Graph:
 - [ and ] together (on): press both brackets at the same time, without Ctrl, Alt or Shift. Ignored while you type in the chat or a text box.
 - Other key (none): an extra key to show or hide the graph, if you want one. Ctrl, Alt and Shift must match the binding. Right click to unbind.
 - Show or hide the graph now (button)
+- View: Full screen or Corner panel (Full screen)
 - History, 1 to 60 min (45 min)
-- Size, 0.5 to 2 (1)
-- Screen corner (top right)
-- Hide with the HUD (off): hides the panel while the HUD is hidden in a world
+- Size, 0.5 to 2 (1): text size, and the size of the corner panel
+- Panel corner (top right)
+- Hide with the HUD (off): hides the graph while the HUD is hidden in a world
 - Which charts to show: FPS, client sim speed, server sim speed (all on)
 - Save a log (off): see below
 - Keep logs for, 1 to 30 days (7 days)

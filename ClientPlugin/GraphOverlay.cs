@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using Sandbox.Game.Gui;
 using Sandbox.Game.World;
 using Sandbox.Graphics;
@@ -8,6 +10,12 @@ using VRageMath;
 
 namespace ClientPlugin;
 
+public enum GraphView
+{
+    FullScreen,
+    CornerPanel,
+}
+
 public enum PanelCorner
 {
     TopRight,
@@ -16,22 +24,27 @@ public enum PanelCorner
     BottomLeft,
 }
 
-// The graph panel. It never takes focus or input, so the game keeps playing while it is
-// open. A debug screen is used (like the FPS Counter plugin does) because the game
-// restores those when it clears its screens, for example on loading a world.
+// The graph, either full screen with all the detail or as a small panel in a corner. It
+// never takes focus or input, so the game keeps running while it is open. A debug screen is
+// used (like the FPS Counter plugin does) because the game restores those when it clears
+// its screens, for example on loading a world.
 internal class GraphOverlay : MyGuiScreenDebugBase
 {
     public static bool Visible;
 
     private const string Font = "White";
 
-    private static readonly Color Background = new(0, 0, 0, 170);
+    private static readonly Color PanelBackground = new(0, 0, 0, 170);
+    private static readonly Color FullScreenBackground = new(0, 0, 0, 215);
     private static readonly Color ChartBackground = new(255, 255, 255, 18);
-    private static readonly Color GridLine = new(255, 255, 255, 40);
-    private static readonly Color TextColor = new(230, 230, 230, 255);
-    private static readonly Color DimText = new(160, 160, 160, 255);
+    private static readonly Color GridLineColor = new(255, 255, 255, 40);
+    private static readonly Color FaintGridLine = new(255, 255, 255, 18);
     private static readonly Color TickColor = new(255, 255, 255, 70);
     private static readonly Color MarkedTickColor = new(255, 255, 255, 150);
+    private static readonly Color EventLine = new(255, 230, 120, 120);
+    private static readonly Color EventText = new(255, 230, 120, 255);
+    private static readonly Color TextColor = new(230, 230, 230, 255);
+    private static readonly Color DimText = new(160, 160, 160, 255);
 
     private static readonly Color FpsColor = new(90, 220, 90, 255);
     private static readonly Color ClientSimColor = new(80, 190, 255, 255);
@@ -40,6 +53,8 @@ internal class GraphOverlay : MyGuiScreenDebugBase
     private static readonly ChartData FpsData = new(StatsHistory.Fps, "0", isFps: true);
     private static readonly ChartData ClientSimData = new(StatsHistory.ClientSim, "0.00", isFps: false);
     private static readonly ChartData ServerSimData = new(StatsHistory.ServerSim, "0.00", isFps: false);
+
+    private static readonly int[] LabelIntervals = { 2, 4, 6, 10, 20, 30, 60 };
 
     public GraphOverlay() : base(new Vector2(0.5f, 0.5f), default(Vector2), null, isTopMostScreen: true)
     {
@@ -61,11 +76,11 @@ internal class GraphOverlay : MyGuiScreenDebugBase
 
         try
         {
-            DrawPanel(config);
+            DrawGraph(config);
         }
         catch (Exception e)
         {
-            // Never let a drawing problem take the game down; turn the panel off instead.
+            // Never let a drawing problem take the game down; turn the graph off instead.
             Visible = false;
             MyLog.Default.WriteLine($"{Plugin.Name}: drawing the graph failed, hiding it: {e}");
         }
@@ -73,11 +88,27 @@ internal class GraphOverlay : MyGuiScreenDebugBase
         return true;
     }
 
-    private static void DrawPanel(Config config)
+    private struct Layout
+    {
+        public bool Detail;
+        public int X, W, Header, H, Thickness, SmallHeight, PlotX, PlotW, MinorTick, MarkedTick, Step;
+        public float TextScale, LabelScale;
+        public bool HasWindow;
+        public long WindowStart, WindowEnd;
+
+        public int TimeX(long time) =>
+            PlotX + (int)Math.Round((time - WindowStart) / (double)(WindowEnd - WindowStart) * PlotW);
+    }
+
+    private static void DrawGraph(Config config)
     {
         var screen = MyGuiManager.GetFullscreenRectangle();
-        var unit = screen.Height / 1080f * Math.Max(0.5f, config.Scale);
+        var size = Math.Max(0.5f, config.Scale);
+        var detail = config.View == GraphView.FullScreen;
 
+        // The corner panel scales with the size setting; full screen fills the screen and only
+        // its text follows the setting.
+        var unit = screen.Height / 1080f * (detail ? 1f : size);
         int Px(float v) => Math.Max(1, (int)Math.Round(v * unit));
 
         var showFps = config.ShowFps;
@@ -88,73 +119,97 @@ internal class GraphOverlay : MyGuiScreenDebugBase
             return;
 
         // DrawString already scales text with the screen, so only the user's size applies here.
-        var textScale = 0.62f * Math.Max(0.5f, config.Scale);
+        var textScale = (detail ? 0.8f : 0.62f) * size;
         var labelScale = textScale * 0.8f;
         var lineHeight = LineHeight(textScale);
         var smallHeight = LineHeight(labelScale);
 
-        var pad = Px(10);
-        var header = lineHeight + Px(4);
-        var chartHeight = Px(80);
-        var gap = Px(8);
-        var timeRow = smallHeight + Px(3);
-        var width = Px(440);
-        var height = pad + header + charts * (header + chartHeight + gap) - gap + timeRow + pad;
-        var margin = Px(12);
-
-        var right = config.Corner is PanelCorner.TopRight or PanelCorner.BottomRight;
-        var bottom = config.Corner is PanelCorner.BottomRight or PanelCorner.BottomLeft;
-        var x = right ? screen.X + screen.Width - width - margin : screen.X + margin;
-        var y = bottom ? screen.Y + screen.Height - height - margin : screen.Y + margin;
-
-        Rect(x, y, width, height, Background);
+        int x, y, width, height, pad, header, chartHeight, gap, titleRow;
+        var timeRow = smallHeight + Px(detail ? 6 : 3);
+        if (detail)
+        {
+            Rect(screen.X, screen.Y, screen.Width, screen.Height, FullScreenBackground);
+            pad = 0;
+            x = screen.X + Px(48);
+            y = screen.Y + Px(32);
+            width = screen.Width - 2 * Px(48);
+            height = screen.Height - 2 * Px(32);
+            header = lineHeight + Px(8);
+            gap = Px(20);
+            titleRow = lineHeight + Px(14);
+            chartHeight = Math.Max(Px(60), (height - titleRow - timeRow - (charts - 1) * gap) / charts - header);
+        }
+        else
+        {
+            pad = Px(10);
+            header = lineHeight + Px(4);
+            chartHeight = Px(80);
+            gap = Px(8);
+            titleRow = header;
+            width = Px(440);
+            height = pad + titleRow + charts * (header + chartHeight + gap) - gap + timeRow + pad;
+            var margin = Px(12);
+            var right = config.Corner is PanelCorner.TopRight or PanelCorner.BottomRight;
+            var bottom = config.Corner is PanelCorner.BottomRight or PanelCorner.BottomLeft;
+            x = right ? screen.X + screen.Width - width - margin : screen.X + margin;
+            y = bottom ? screen.Y + screen.Height - height - margin : screen.Y + margin;
+            Rect(x, y, width, height, PanelBackground);
+        }
 
         // One time window for every chart, so their minute ticks line up.
         var hasWindow = TimeWindow(out var windowStart, out var windowEnd);
-        Text(Title(hasWindow, windowStart, windowEnd), x + pad, y + pad, textScale, TextColor);
+        Text(Title(detail, hasWindow, windowStart, windowEnd), x + pad, y + pad, textScale, TextColor);
+        if (detail)
+            Text($"{StatsHistory.WorldText}   {DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}",
+                x + width, y, textScale, DimText, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_TOP);
 
-        // One label margin for every chart too, wide enough for the widest top value.
+        // One label margin for every chart too, wide enough for the widest value label.
         if (showFps) FpsData.Refresh();
         if (showClient) ClientSimData.Refresh();
         if (showServer) ServerSimData.Refresh();
         var gutter = 0;
         if (showFps) gutter = Math.Max(gutter, TextWidth(FpsData.Top.ToString(FpsData.Format), labelScale));
-        if (showClient) gutter = Math.Max(gutter, TextWidth(ClientSimData.Top.ToString(ClientSimData.Format), labelScale));
-        if (showServer) gutter = Math.Max(gutter, TextWidth(ServerSimData.Top.ToString(ServerSimData.Format), labelScale));
+        if (showClient || showServer) gutter = Math.Max(gutter, TextWidth("0.00", labelScale));
         gutter += Px(8);
 
-        var layout = new ChartLayout
+        var thickness = Px(2);
+        var layout = new Layout
         {
+            Detail = detail,
             X = x + pad,
             W = width - 2 * pad,
             Header = header,
             H = chartHeight,
-            Thickness = Px(2),
+            Thickness = thickness,
             TextScale = textScale,
             LabelScale = labelScale,
             SmallHeight = smallHeight,
             PlotX = x + pad + gutter,
-            PlotW = width - 2 * pad - gutter - Px(2),
-            MinorTick = Px(3),
-            MarkedTick = Px(7),
+            PlotW = width - 2 * pad - gutter - thickness,
+            MinorTick = Px(detail ? 5 : 3),
+            MarkedTick = Px(detail ? 10 : 7),
+            Step = Math.Max(2, Px(detail ? 3 : 2)),
             HasWindow = hasWindow,
             WindowStart = windowStart,
             WindowEnd = windowEnd,
         };
 
-        var cy = y + pad + header;
+        var cy = y + pad + titleRow;
+        var first = true;
 
         if (showFps)
         {
-            Chart("FPS", FpsData, FpsColor, null, cy, layout);
+            Chart("FPS", FpsData, FpsColor, null, cy, layout, first);
             cy += header + chartHeight + gap;
+            first = false;
         }
 
         if (showClient)
         {
             var note = StatsHistory.InWorld ? null : "Not in a world";
-            Chart("Client sim speed", ClientSimData, ClientSimColor, note, cy, layout);
+            Chart("Client sim speed", ClientSimData, ClientSimColor, note, cy, layout, first);
             cy += header + chartHeight + gap;
+            first = false;
         }
 
         if (showServer)
@@ -164,22 +219,11 @@ internal class GraphOverlay : MyGuiScreenDebugBase
                 note = "Not in a world";
             else if (!StatsHistory.HasRemoteServer)
                 note = "Single player or hosting: same as client";
-            Chart("Server sim speed", ServerSimData, ServerSimColor, note, cy, layout);
+            Chart("Server sim speed", ServerSimData, ServerSimColor, note, cy, layout, first);
             cy += header + chartHeight + gap;
         }
 
-        TimeLabels(cy - gap + Px(2), layout, Px(8));
-    }
-
-    private struct ChartLayout
-    {
-        public int X, W, Header, H, Thickness, SmallHeight, PlotX, PlotW, MinorTick, MarkedTick;
-        public float TextScale, LabelScale;
-        public bool HasWindow;
-        public long WindowStart, WindowEnd;
-
-        public int TimeX(long time) =>
-            PlotX + (int)Math.Round((time - WindowStart) / (double)(WindowEnd - WindowStart) * PlotW);
+        TimeLabels(cy - gap + Px(detail ? 4 : 2), layout, Px(detail ? 16 : 8));
     }
 
     // The newest FPS sample (taken all the time, also on the menus) ends the window. It goes
@@ -197,22 +241,23 @@ internal class GraphOverlay : MyGuiScreenDebugBase
         return true;
     }
 
-    private static void Chart(string title, ChartData data, Color color, string note, int y, ChartLayout l)
+    private static void Chart(string title, ChartData data, Color color, string note, int y, Layout l, bool first)
     {
-        var format = data.Format;
         var top = data.Top;
         Text(title, l.X, y, l.TextScale, color);
-        Text(data.ValuesText, l.X + l.W, y, l.TextScale, TextColor, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_TOP);
+        Text(l.Detail ? data.DetailText : data.PanelText, l.X + l.W, y, l.TextScale, TextColor,
+            MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_TOP);
 
         var cy = y + l.Header;
         var h = l.H;
         var thickness = l.Thickness;
         Rect(l.X, cy, l.W, h, ChartBackground);
 
-        // Axis labels go in a margin on the left, so they never cover the line.
+        // Value labels go in a margin on the left, so they never cover the line.
         var headroom = l.SmallHeight / 2 + 1;
         var plotTop = cy + headroom;
         var plotH = h - headroom - thickness;
+        var plotBottom = plotTop + plotH + thickness;
 
         int Y(float v)
         {
@@ -220,16 +265,22 @@ internal class GraphOverlay : MyGuiScreenDebugBase
             return plotTop + plotH - (int)Math.Round(clamped / top * plotH);
         }
 
-        foreach (var value in new[] { top, data.GridValue })
+        var grid = l.Detail ? data.DetailGrid : data.PanelGrid;
+        foreach (var line in grid)
         {
-            var lineY = Y(value);
-            Rect(l.PlotX, lineY, l.PlotW + thickness, 1, GridLine);
-            Text(value.ToString(format), l.PlotX - 4, lineY - l.SmallHeight / 2, l.LabelScale, DimText,
-                MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_TOP);
+            var lineY = Y(line.Value);
+            Rect(l.PlotX, lineY, l.PlotW + thickness, 1, line.Label ? GridLineColor : FaintGridLine);
+            if (line.Label)
+                Text(line.Value.ToString(data.Format, CultureInfo.InvariantCulture), l.PlotX - 4, lineY - l.SmallHeight / 2,
+                    l.LabelScale, DimText, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_TOP);
         }
 
         if (l.HasWindow)
-            MinuteTicks(cy + h, l);
+        {
+            MinuteTicks(cy, plotBottom, l);
+            if (l.Detail)
+                EventMarkers(cy, plotBottom, l, first);
+        }
 
         if (note != null && data.Series.Count == 0)
         {
@@ -240,10 +291,10 @@ internal class GraphOverlay : MyGuiScreenDebugBase
         if (!l.HasWindow || data.Series.Count == 0)
             return;
 
-        // At most one point per two pixels. On a long history each point covers many samples:
-        // the line is their average and a faint band shows their range, so short drops
-        // still show without making the whole line look like the worst moment.
-        var points = data.Points(Math.Max(1, l.PlotW / 2), l.WindowStart, l.WindowEnd);
+        // One point every few pixels. On a long history each point covers many samples: the
+        // line is their average and a faint band shows their range, so short drops still show
+        // without making the whole line look like the worst moment.
+        var points = data.Points(Math.Max(1, l.PlotW / l.Step), l.WindowStart, l.WindowEnd);
         var band = new Color(color.R, color.G, color.B, 70);
 
         var prevY = -1;
@@ -263,35 +314,67 @@ internal class GraphOverlay : MyGuiScreenDebugBase
 
             var yMin = Y(data.Min[p]);
             var yMax = Y(data.Max[p]);
-            if (yMin > yMax)
+            if (yMin - yMax > thickness)
                 Rect(x0, yMax, segment, yMin - yMax + thickness, band);
 
-            // Step line: up or down to the new value, then across it.
+            // The line: one rectangle per point, from the previous value to this one.
             var yAvg = Y(mean);
-            if (prevY >= 0 && prevY != yAvg)
-                Rect(x0, Math.Min(prevY, yAvg), thickness, Math.Abs(yAvg - prevY) + thickness, color);
-            Rect(x0, yAvg, segment, thickness, color);
+            var from = prevY < 0 ? yAvg : Math.Min(prevY, yAvg);
+            var to = prevY < 0 ? yAvg : Math.Max(prevY, yAvg);
+            Rect(x0, from, segment, to - from + thickness, color);
             prevY = yAvg;
         }
     }
 
     // A tick at the bottom of the chart for every whole minute of the log's clock. Every
-    // other one (the even minutes) is taller.
-    private static void MinuteTicks(int bottom, ChartLayout l)
+    // other one (the even minutes) is taller; full screen also draws a faint line up the chart.
+    private static void MinuteTicks(int top, int bottom, Layout l)
     {
         const long minute = TimeSpan.TicksPerMinute;
         for (var t = (l.WindowStart + minute - 1) / minute * minute; t <= l.WindowEnd; t += minute)
         {
             var marked = t / minute % 2 == 0;
-            var height = marked ? l.MarkedTick : l.MinorTick;
             var tx = Math.Min(l.TimeX(t), l.PlotX + l.PlotW);
+            if (marked && l.Detail)
+                Rect(tx, top, 1, bottom - top, FaintGridLine);
+            var height = marked ? l.MarkedTick : l.MinorTick;
             Rect(tx, bottom - height, 1, height, marked ? MarkedTickColor : TickColor);
+        }
+    }
+
+    // World loaded / left: a line through every chart, named in the first one. Names that
+    // would overlap go on a second row; a third one that close is left out.
+    private static readonly int[] LabelRowEnds = new int[2];
+
+    private static void EventMarkers(int top, int bottom, Layout l, bool label)
+    {
+        LabelRowEnds[0] = LabelRowEnds[1] = int.MinValue;
+        foreach (var e in StatsHistory.Events)
+        {
+            if (e.Time < l.WindowStart || e.Time > l.WindowEnd)
+                continue;
+
+            var ex = l.TimeX(e.Time);
+            Rect(ex, top, 1, bottom - top, EventLine);
+            if (!label)
+                continue;
+
+            var textWidth = TextWidth(e.Text, l.LabelScale);
+            var right = ex + 4 + textWidth > l.PlotX + l.PlotW;
+            var start = right ? ex - 4 - textWidth : ex + 4;
+            var row = start >= LabelRowEnds[0] ? 0 : start >= LabelRowEnds[1] ? 1 : -1;
+            if (row < 0)
+                continue;
+
+            Text(e.Text, right ? ex - 4 : ex + 4, top + 2 + row * (l.SmallHeight + 2), l.LabelScale, EventText,
+                right ? MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_TOP : MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_TOP);
+            LabelRowEnds[row] = start + textWidth + 8;
         }
     }
 
     // Clock times under the last chart, on marked ticks. Every marked tick gets one when
     // there is room, otherwise every 4, 6, 10, 20, 30 or 60 minutes, on round times.
-    private static void TimeLabels(int y, ChartLayout l, int spacing)
+    private static void TimeLabels(int y, Layout l, int spacing)
     {
         if (!l.HasWindow)
             return;
@@ -321,25 +404,24 @@ internal class GraphOverlay : MyGuiScreenDebugBase
             if (tx - labelWidth / 2 < l.X || tx + labelWidth / 2 > l.X + l.W)
                 continue;
 
-            Text(new DateTime(t).ToString("HH:mm"), tx, y, l.LabelScale, DimText,
+            Text(new DateTime(t).ToString("HH:mm", CultureInfo.InvariantCulture), tx, y, l.LabelScale, DimText,
                 MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_TOP);
         }
     }
 
-    private static readonly int[] LabelIntervals = { 2, 4, 6, 10, 20, 30, 60 };
-
     // "last 45 min", or while the history is still filling up, how much it holds so far.
-    private static string Title(bool hasWindow, long start, long end)
+    private static string Title(bool detail, bool hasWindow, long start, long end)
     {
+        var name = detail ? "Sim Speed Graph" : "Performance";
         var limit = StatsHistory.HistoryMinutes;
         if (!hasWindow)
-            return "Performance";
+            return name;
 
         var held = (end - start) / (double)TimeSpan.TicksPerSecond;
         if (held >= limit * 60 - 1)
-            return $"Performance, last {limit} min";
+            return $"{name}, last {limit} min";
         var heldText = held < 120 ? $"{(int)held} s" : $"{(int)(held / 60)} min";
-        return $"Performance, last {heldText} (fills up to {limit} min)";
+        return $"{name}, last {heldText} (fills up to {limit} min)";
     }
 
     private static int TextWidth(string text, float scale)
@@ -365,22 +447,43 @@ internal class GraphOverlay : MyGuiScreenDebugBase
     }
 }
 
+internal readonly struct GridLine
+{
+    public readonly float Value;
+    public readonly bool Label;
+
+    public GridLine(float value, bool label)
+    {
+        Value = value;
+        Label = label;
+    }
+}
+
 // Everything a chart needs from its series, worked out again only when a new sample
-// arrives (four times a second) or the graph's width changes, not on every frame.
+// arrives (four times a second) or the graph's size changes, not on every frame.
 internal sealed class ChartData
 {
+    // Sim speed: anything under this counts as slowed down in the full screen numbers.
+    public const float SlowSim = 0.9f;
+
     public readonly Series Series;
     public readonly string Format;
     private readonly bool isFps;
 
     public float Top { get; private set; } = 1f;
-    public float GridValue { get; private set; } = 0.5f;
-    public string ValuesText { get; private set; } = "-";
+    public string PanelText { get; private set; } = "-";
+    public string DetailText { get; private set; } = "-";
+    public List<GridLine> PanelGrid { get; } = new();
+    public List<GridLine> DetailGrid { get; } = new();
     public float[] Min = new float[0];
     public float[] Mean = new float[0];
     public float[] Max = new float[0];
 
+    private static readonly float[] FpsSteps = { 10f, 15f, 20f, 30f, 60f, 120f, 240f, 480f };
+
     private int summaryVersion = -1;
+    private float[] sorted = new float[0];
+    private float fpsStep = 10f;
 
     public ChartData(Series series, string format, bool isFps)
     {
@@ -389,29 +492,103 @@ internal sealed class ChartData
         this.isFps = isFps;
     }
 
-    // Called before Top, GridValue and ValuesText are read.
+    // Called before Top, the grids and the texts are read.
     public void Refresh()
     {
         if (summaryVersion == Series.Version)
             return;
         summaryVersion = Series.Version;
 
-        var highest = isFps ? 60f : 1f;
-        for (var i = 0; i < Series.Count; i++)
-            highest = Math.Max(highest, Series[i]);
-
-        // FPS: a multiple of 30, with a grid line at half. Sim speed: a tenth, grid line at 0.50.
-        Top = isFps ? (float)Math.Ceiling(highest / 30f) * 30f : (float)Math.Ceiling(highest * 10f) / 10f;
-        GridValue = isFps ? Top / 2f : 0.5f;
-
-        if (Series.Count == 0)
+        var count = Series.Count;
+        var highest = float.MinValue;
+        var lowest = float.MaxValue;
+        double sum = 0;
+        var slow = 0;
+        for (var i = 0; i < count; i++)
         {
-            ValuesText = "-";
+            var v = Series[i];
+            sum += v;
+            if (v > highest) highest = v;
+            if (v < lowest) lowest = v;
+            if (v < SlowSim) slow++;
+        }
+
+        // FPS: at least 60, rounded up to a grid step that gives at most seven lines. Sim speed:
+        // always 1.00, full speed; the rare moment above it is drawn on the top line.
+        if (isFps)
+        {
+            var fpsHigh = Math.Max(60f, count == 0 ? 0f : highest);
+            foreach (var candidate in FpsSteps)
+            {
+                fpsStep = candidate;
+                if (Math.Ceiling(fpsHigh / candidate) <= 7)
+                    break;
+            }
+
+            Top = (float)Math.Ceiling(fpsHigh / fpsStep) * fpsStep;
+        }
+        else
+        {
+            Top = 1f;
+        }
+
+        BuildGrids();
+
+        if (count == 0)
+        {
+            PanelText = DetailText = "-";
             return;
         }
 
-        Series.Summary(out var avg, out var low);
-        ValuesText = $"now {Series.Latest.ToString(Format)}   avg {avg.ToString(Format)}   low {low.ToString(Format)}";
+        var avg = (float)(sum / count);
+        PanelText = $"now {F(Series.Latest)}   avg {F(avg)}   low {F(lowest)}";
+        if (isFps)
+        {
+            DetailText = $"now {F(Series.Latest)}    avg {F(avg)}    1% low {F(Percentile(0.01))}    min {F(lowest)}    max {F(highest)}";
+        }
+        else
+        {
+            var share = slow * 100.0 / count;
+            DetailText = $"now {F(Series.Latest)}    avg {F(avg)}    min {F(lowest)}    max {F(highest)}    under {F(SlowSim)}: {share.ToString(share < 10 ? "0.0" : "0", CultureInfo.InvariantCulture)}% of the time";
+        }
+    }
+
+    private string F(float value) => value.ToString(Format, CultureInfo.InvariantCulture);
+
+    // The value the given share of samples is at or below, e.g. 0.01 for the "1% low".
+    private float Percentile(double share)
+    {
+        var count = Series.Count;
+        if (sorted.Length < count)
+            sorted = new float[count + 256];
+        for (var i = 0; i < count; i++)
+            sorted[i] = Series[i];
+        Array.Sort(sorted, 0, count);
+        return sorted[Math.Min(count - 1, (int)(count * share))];
+    }
+
+    private void BuildGrids()
+    {
+        PanelGrid.Clear();
+        DetailGrid.Clear();
+        if (isFps)
+        {
+            PanelGrid.Add(new GridLine(Top, true));
+            PanelGrid.Add(new GridLine(Top / 2f, true));
+
+            DetailGrid.Add(new GridLine(0f, true));
+            for (var v = fpsStep; v <= Top + 0.01f; v += fpsStep)
+                DetailGrid.Add(new GridLine(v, true));
+        }
+        else
+        {
+            PanelGrid.Add(new GridLine(1f, true));
+            PanelGrid.Add(new GridLine(0.5f, true));
+
+            // Every 0.10, labelled every 0.20.
+            for (var i = 0; i <= 10; i++)
+                DetailGrid.Add(new GridLine(i / 10f, i % 2 == 0));
+        }
     }
 
     // Samples further apart than this are a gap (a loading screen), not a slow frame.
@@ -420,6 +597,7 @@ internal sealed class ChartData
     private int pointsVersion = -1;
     private int maxPoints = -1;
     private long pointsStart, pointsEnd;
+    private int[] counts = new int[0];
 
     // Splits the time window into maxPoints equal slices; each gets the min, average and
     // max of the samples taken in it, or NaN when there is no data for it.
@@ -480,8 +658,6 @@ internal sealed class ChartData
 
         return maxPoints;
     }
-
-    private int[] counts = new int[0];
 
     private void Put(int p, float v)
     {

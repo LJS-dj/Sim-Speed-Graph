@@ -19,6 +19,7 @@ public class Config : INotifyPropertyChanged
     private Binding extraToggleKey = new Binding(MyKeys.None);
     private int historyMinutes = 45;
     private float scale = 1f;
+    private GraphView view = GraphView.FullScreen;
     private PanelCorner corner = PanelCorner.TopRight;
     private bool hideWithHud;
     private bool showFps = true;
@@ -55,6 +56,13 @@ public class Config : INotifyPropertyChanged
     }
 
     [Separator("Graph")]
+    [Dropdown(label: "View", description: "Full screen with all the detail, or a small panel in a corner of the screen")]
+    public GraphView View
+    {
+        get => view;
+        set => SetField(ref view, value);
+    }
+
     [Slider(1f, 60f, 1f, SliderAttribute.SliderType.Integer, label: "History", description: "How far back the graph goes", unit: "min")]
     public int HistoryMinutes
     {
@@ -62,14 +70,14 @@ public class Config : INotifyPropertyChanged
         set => SetField(ref historyMinutes, value);
     }
 
-    [Slider(0.5f, 2f, 0.1f, SliderAttribute.SliderType.Float, label: "Size", description: "Size of the graph panel")]
+    [Slider(0.5f, 2f, 0.1f, SliderAttribute.SliderType.Float, label: "Size", description: "Text size, and the size of the corner panel")]
     public float Scale
     {
         get => scale;
         set => SetField(ref scale, value);
     }
 
-    [Dropdown(label: "Screen corner", description: "Where the graph panel sits")]
+    [Dropdown(label: "Panel corner", description: "Where the corner panel sits")]
     public PanelCorner Corner
     {
         get => corner;

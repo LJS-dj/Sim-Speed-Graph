@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using Sandbox.Engine.Multiplayer;
 using Sandbox.Engine.Physics;
@@ -107,6 +108,19 @@ internal sealed class Series
     }
 }
 
+// A moment worth marking on the graph: a world loaded or left.
+internal readonly struct GraphEvent
+{
+    public readonly long Time;
+    public readonly string Text;
+
+    public GraphEvent(long time, string text)
+    {
+        Time = time;
+        Text = text;
+    }
+}
+
 // Samples FPS, the client's sim speed and the server's sim speed a few times a second
 // on the main thread, so the history is there when the graph is opened.
 internal static class StatsHistory
@@ -121,6 +135,12 @@ internal static class StatsHistory
     private static double nextSample;
     private static MySession lastSession;
     private static long lastTime;
+
+    // World loads and leaves, oldest first, for markers on the graph.
+    public static readonly List<GraphEvent> Events = new();
+
+    // "Alpha (joined a server)", or "Main menu".
+    public static string WorldText { get; private set; } = "Main menu";
 
     // Joined to someone else's server: only then is there a separate server sim speed.
     // In single player and when hosting, the server is this game.
@@ -158,7 +178,9 @@ internal static class StatsHistory
         {
             ClientSim.Clear();
             ServerSim.Clear();
-            PerfLog.Note(time, session != null ? $"World loaded: {WorldName(session)} ({Mode()})" : "Left the world");
+            WorldText = session != null ? $"{WorldName(session)} ({Mode()})" : "Main menu";
+            PerfLog.Note(time, session != null ? $"World loaded: {WorldText}" : "Left the world");
+            Events.Add(new GraphEvent(time, session != null ? $"Loaded {WorldText}" : "Left the world"));
             lastSession = session;
         }
 
@@ -167,6 +189,10 @@ internal static class StatsHistory
         var serverSim = float.NaN;
 
         Fps.Add(fps, time);
+
+        // Markers older than the history are no longer on the graph.
+        while (Events.Count > 0 && (Events.Count > 200 || Events[0].Time < Fps.Time(0)))
+            Events.RemoveAt(0);
 
         if (session != null)
         {

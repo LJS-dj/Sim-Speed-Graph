@@ -6,11 +6,11 @@
     <Author>LJS-dj</Author>
     <Tooltip>Press [ and ] together for live graphs of FPS, client sim speed and server sim speed.</Tooltip>
     <Description>
-        Press [ and ] at the same time to show or hide a small panel with live graphs of FPS, your game's sim speed and the server's sim speed.
+        Press [ and ] at the same time to show or hide live graphs of FPS, your game's sim speed and the server's sim speed, full screen or as a small corner panel.
 
-        Each graph shows the current value, the average and the lowest value over the last 45 minutes (adjustable, up to an hour). History is recorded in the background, so it's there when you open the panel. The panel never takes the mouse or keyboard.
+        Full screen shows the last 45 minutes (adjustable, up to an hour) with 1% low, min, max, time spent under 0.90 sim speed, minute ticks on the clock, and markers where worlds were loaded or left. History is recorded in the background, so it's there when you open the panel. The panel never takes the mouse or keyboard.
 
-        Settings (Plugins menu, Sim Speed Graph): the [ ] shortcut or another key, history length, size, screen corner, hide with the HUD, which charts to show, and an optional log file (CSV, one line per second, kept for 7 days by default).
+        Settings (Plugins menu, Sim Speed Graph): the [ ] shortcut or another key, full screen or corner panel, history length, size, corner, hide with the HUD, which charts to show, and an optional log file (CSV, one line per second, kept for 7 days by default).
     </Description>
     <SourceDirectories>
         <Directory>ClientPlugin</Directory>
