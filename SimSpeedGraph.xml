@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <PluginData xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="GitHubPlugin">
     <Id>A02BC73E-6412-4556-BA23-713B8A9EA7B8</Id>
-    <RepoId>LJS-dj/Session-Info-Logger</RepoId>
+    <RepoId>LJS-dj/Sim-Speed-Graph</RepoId>
     <FriendlyName>Sim Speed Graph</FriendlyName>
     <Author>LJS-dj</Author>
     <Tooltip>Press [ and ] together for live graphs of FPS, client sim speed and server sim speed.</Tooltip>
@@ -15,5 +15,5 @@
     <SourceDirectories>
         <Directory>ClientPlugin</Directory>
     </SourceDirectories>
-    <Commit>22b2fd8942c5c07004c3ac88c5b1c471d11b97f1</Commit>
+    <Commit>97b70dd308c7c95b8ea94c873aa0832642265450</Commit>
 </PluginData>
