@@ -10,22 +10,7 @@ using VRageMath;
 
 namespace ClientPlugin;
 
-public enum GraphView
-{
-    FullScreen,
-    CornerPanel,
-}
-
-public enum PanelCorner
-{
-    TopRight,
-    TopLeft,
-    BottomRight,
-    BottomLeft,
-}
-
-// The graph, either full screen with all the detail or as a small panel in a corner. It
-// never takes focus or input, so the game keeps running while it is open. A debug screen is
+// The graph, full screen. It never takes focus or input, so the game keeps running while it is open. A debug screen is
 // used (like the FPS Counter plugin does) because the game restores those when it clears
 // its screens, for example on loading a world.
 internal class GraphOverlay : MyGuiScreenDebugBase
@@ -34,8 +19,7 @@ internal class GraphOverlay : MyGuiScreenDebugBase
 
     private const string Font = "White";
 
-    private static readonly Color PanelBackground = new(0, 0, 0, 170);
-    private static readonly Color FullScreenBackground = new(0, 0, 0, 240);
+    private static readonly Color Background = new(0, 0, 0, 240);
     private static readonly Color ChartBackground = new(255, 255, 255, 18);
     private static readonly Color GridLineColor = new(255, 255, 255, 40);
     private static readonly Color FaintGridLine = new(255, 255, 255, 18);
@@ -90,8 +74,7 @@ internal class GraphOverlay : MyGuiScreenDebugBase
 
     private struct Layout
     {
-        public bool Detail;
-        public int X, W, Header, H, Thickness, SmallHeight, PlotX, PlotW, MinorTick, MarkedTick, Step;
+        public int X, W, Header, H, Thickness, SmallHeight, PlotX, PlotW, MinorTick, MarkedTick;
         public float TextScale, LabelScale;
         public bool HasWindow;
         public long WindowStart, WindowEnd;
@@ -104,11 +87,10 @@ internal class GraphOverlay : MyGuiScreenDebugBase
     {
         var screen = MyGuiManager.GetFullscreenRectangle();
         var size = Math.Max(0.5f, config.Scale);
-        var detail = config.View == GraphView.FullScreen;
 
-        // The corner panel scales with the size setting; full screen fills the screen and only
-        // its text follows the setting.
-        var unit = screen.Height / 1080f * (detail ? 1f : size);
+        // Sizes are given for a 1080 pixel high screen and scale with it; only the text
+        // follows the size setting.
+        var unit = screen.Height / 1080f;
         int Px(float v) => Math.Max(1, (int)Math.Round(v * unit));
 
         var showFps = config.ShowFps;
@@ -119,49 +101,27 @@ internal class GraphOverlay : MyGuiScreenDebugBase
             return;
 
         // DrawString already scales text with the screen, so only the user's size applies here.
-        var textScale = (detail ? 0.8f : 0.62f) * size;
+        var textScale = 0.8f * size;
         var labelScale = textScale * 0.8f;
         var lineHeight = LineHeight(textScale);
         var smallHeight = LineHeight(labelScale);
 
-        int x, y, width, height, pad, header, chartHeight, gap, titleRow;
-        var timeRow = smallHeight + Px(detail ? 6 : 3);
-        if (detail)
-        {
-            Rect(screen.X, screen.Y, screen.Width, screen.Height, FullScreenBackground);
-            pad = 0;
-            x = screen.X + Px(48);
-            y = screen.Y + Px(32);
-            width = screen.Width - 2 * Px(48);
-            height = screen.Height - 2 * Px(32);
-            header = lineHeight + Px(8);
-            gap = Px(20);
-            titleRow = lineHeight + Px(14);
-            chartHeight = Math.Max(Px(60), (height - titleRow - timeRow - (charts - 1) * gap) / charts - header);
-        }
-        else
-        {
-            pad = Px(10);
-            header = lineHeight + Px(4);
-            chartHeight = Px(80);
-            gap = Px(8);
-            titleRow = header;
-            width = Px(440);
-            height = pad + titleRow + charts * (header + chartHeight + gap) - gap + timeRow + pad;
-            var margin = Px(12);
-            var right = config.Corner is PanelCorner.TopRight or PanelCorner.BottomRight;
-            var bottom = config.Corner is PanelCorner.BottomRight or PanelCorner.BottomLeft;
-            x = right ? screen.X + screen.Width - width - margin : screen.X + margin;
-            y = bottom ? screen.Y + screen.Height - height - margin : screen.Y + margin;
-            Rect(x, y, width, height, PanelBackground);
-        }
+        Rect(screen.X, screen.Y, screen.Width, screen.Height, Background);
+        var timeRow = smallHeight + Px(6);
+        var x = screen.X + Px(48);
+        var y = screen.Y + Px(32);
+        var width = screen.Width - 2 * Px(48);
+        var height = screen.Height - 2 * Px(32);
+        var header = lineHeight + Px(8);
+        var gap = Px(20);
+        var titleRow = lineHeight + Px(14);
+        var chartHeight = Math.Max(Px(60), (height - titleRow - timeRow - (charts - 1) * gap) / charts - header);
 
         // One time window for every chart, so their minute ticks line up.
         var hasWindow = TimeWindow(out var windowStart, out var windowEnd);
-        Text(Title(detail, hasWindow, windowStart, windowEnd), x + pad, y + pad, textScale, TextColor);
-        if (detail)
-            Text($"{StatsHistory.WorldText}   {DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}",
-                x + width, y, textScale, DimText, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_TOP);
+        Text(Title(hasWindow, windowStart, windowEnd), x, y, textScale, TextColor);
+        Text($"{StatsHistory.WorldText}   {DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}",
+            x + width, y, textScale, DimText, MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_TOP);
 
         // One label margin for every chart too, wide enough for the widest value label.
         if (showFps) FpsData.Refresh();
@@ -175,26 +135,24 @@ internal class GraphOverlay : MyGuiScreenDebugBase
         var thickness = Px(2);
         var layout = new Layout
         {
-            Detail = detail,
-            X = x + pad,
-            W = width - 2 * pad,
+            X = x,
+            W = width,
             Header = header,
             H = chartHeight,
             Thickness = thickness,
             TextScale = textScale,
             LabelScale = labelScale,
             SmallHeight = smallHeight,
-            PlotX = x + pad + gutter,
-            PlotW = width - 2 * pad - gutter - thickness,
-            MinorTick = Px(detail ? 5 : 3),
-            MarkedTick = Px(detail ? 10 : 7),
-            Step = Math.Max(2, Px(detail ? 3 : 2)),
+            PlotX = x + gutter,
+            PlotW = width - gutter - thickness,
+            MinorTick = Px(5),
+            MarkedTick = Px(10),
             HasWindow = hasWindow,
             WindowStart = windowStart,
             WindowEnd = windowEnd,
         };
 
-        var cy = y + pad + titleRow;
+        var cy = y + titleRow;
         var first = true;
 
         if (showFps)
@@ -223,7 +181,7 @@ internal class GraphOverlay : MyGuiScreenDebugBase
             cy += header + chartHeight + gap;
         }
 
-        TimeLabels(cy - gap + Px(detail ? 4 : 2), layout, Px(detail ? 16 : 8));
+        TimeLabels(cy - gap + Px(4), layout, Px(16));
     }
 
     // The newest FPS sample (taken all the time, also on the menus) ends the window. It goes
@@ -245,7 +203,7 @@ internal class GraphOverlay : MyGuiScreenDebugBase
     {
         var top = data.Top;
         Text(title, l.X, y, l.TextScale, color);
-        Text(l.Detail ? data.DetailText : data.PanelText, l.X + l.W, y, l.TextScale, TextColor,
+        Text(data.Numbers, l.X + l.W, y, l.TextScale, TextColor,
             MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_TOP);
 
         var cy = y + l.Header;
@@ -265,8 +223,7 @@ internal class GraphOverlay : MyGuiScreenDebugBase
             return plotTop + plotH - (int)Math.Round(clamped / top * plotH);
         }
 
-        var grid = l.Detail ? data.DetailGrid : data.PanelGrid;
-        foreach (var line in grid)
+        foreach (var line in data.Grid)
         {
             var lineY = Y(line.Value);
             Rect(l.PlotX, lineY, l.PlotW + thickness, 1, line.Label ? GridLineColor : FaintGridLine);
@@ -278,8 +235,7 @@ internal class GraphOverlay : MyGuiScreenDebugBase
         if (l.HasWindow)
         {
             MinuteTicks(cy, plotBottom, l);
-            if (l.Detail)
-                EventMarkers(cy, plotBottom, l, first);
+            EventMarkers(cy, plotBottom, l, first);
         }
 
         if (note != null && data.Series.Count == 0)
@@ -291,12 +247,41 @@ internal class GraphOverlay : MyGuiScreenDebugBase
         if (!l.HasWindow || data.Series.Count == 0)
             return;
 
-        // One point every few pixels. On a long history each point covers many samples: the
-        // line is their average and a faint band shows their range, so short drops still show
-        // without making the whole line look like the worst moment.
-        var points = data.Points(Math.Max(1, l.PlotW / l.Step), l.WindowStart, l.WindowEnd);
-        var band = new Color(color.R, color.G, color.B, 70);
+        // One point per pixel column (fewer on very wide screens). On a long history each point
+        // covers several samples: the line is their average and a faint band shows their
+        // range, so short drops still show without making the whole line look like the worst
+        // moment. Flat stretches are merged into one rectangle, which keeps the number of
+        // sprites down.
+        var points = data.Points(Math.Min(l.PlotW, MaxPoints), l.WindowStart, l.WindowEnd);
+        var band = new Color(color.R, color.G, color.B, 60);
 
+        // The band first, so the line is drawn over it. It is faint, so two columns at a time
+        // are enough, which halves its sprites.
+        var run = new RectRun();
+        for (var p = 0; p < points; p += 2)
+        {
+            var low = float.MaxValue;
+            var high = float.MinValue;
+            var last = Math.Min(points, p + 2);
+            for (var q = p; q < last; q++)
+            {
+                if (float.IsNaN(data.Mean[q]))
+                    continue;
+                low = Math.Min(low, data.Min[q]);
+                high = Math.Max(high, data.Max[q]);
+            }
+
+            if (high < low)
+                continue;
+            var yMin = Y(low);
+            var yMax = Y(high);
+            if (yMin - yMax > thickness)
+                run.Add(ColumnX(p, points, l), yMax, ColumnX(last, points, l) - ColumnX(p, points, l), yMin - yMax + thickness, band);
+        }
+
+        run.Flush();
+
+        // The line: each column goes from the previous value to this one, so it stays joined up.
         var prevY = -1;
         for (var p = 0; p < points; p++)
         {
@@ -308,26 +293,60 @@ internal class GraphOverlay : MyGuiScreenDebugBase
                 continue;
             }
 
-            var x0 = l.PlotX + (int)Math.Round(p * l.PlotW / (double)points);
-            var x1 = l.PlotX + (int)Math.Round((p + 1) * l.PlotW / (double)points);
-            var segment = Math.Max(1, x1 - x0);
-
-            var yMin = Y(data.Min[p]);
-            var yMax = Y(data.Max[p]);
-            if (yMin - yMax > thickness)
-                Rect(x0, yMax, segment, yMin - yMax + thickness, band);
-
-            // The line: one rectangle per point, from the previous value to this one.
             var yAvg = Y(mean);
             var from = prevY < 0 ? yAvg : Math.Min(prevY, yAvg);
             var to = prevY < 0 ? yAvg : Math.Max(prevY, yAvg);
-            Rect(x0, from, segment, to - from + thickness, color);
+            run.Add(ColumnX(p, points, l), from, ColumnWidth(p, points, l), to - from + thickness, color);
             prevY = yAvg;
+        }
+
+        run.Flush();
+    }
+
+    // More columns than this are not worth the sprites; on wider plots a column is a bit
+    // more than a pixel.
+    private const int MaxPoints = 2560;
+
+    private static int ColumnX(int p, int points, Layout l) =>
+        l.PlotX + (int)Math.Round(p * l.PlotW / (double)points);
+
+    private static int ColumnWidth(int p, int points, Layout l) =>
+        Math.Max(1, ColumnX(p + 1, points, l) - ColumnX(p, points, l));
+
+    // Joins rectangles that continue each other at the same height into one.
+    private struct RectRun
+    {
+        private int x, y, w, h;
+        private Color color;
+        private bool pending;
+
+        public void Add(int x, int y, int w, int h, Color color)
+        {
+            if (pending && x == this.x + this.w && y == this.y && h == this.h && color.Equals(this.color))
+            {
+                this.w += w;
+                return;
+            }
+
+            Flush();
+            this.x = x;
+            this.y = y;
+            this.w = w;
+            this.h = h;
+            this.color = color;
+            pending = true;
+        }
+
+        public void Flush()
+        {
+            if (pending)
+                Rect(x, y, w, h, color);
+            pending = false;
         }
     }
 
     // A tick at the bottom of the chart for every whole minute of the log's clock. Every
-    // other one (the even minutes) is taller; full screen also draws a faint line up the chart.
+    // other one (the even minutes) is taller, with a faint line up the chart.
     private static void MinuteTicks(int top, int bottom, Layout l)
     {
         const long minute = TimeSpan.TicksPerMinute;
@@ -335,7 +354,7 @@ internal class GraphOverlay : MyGuiScreenDebugBase
         {
             var marked = t / minute % 2 == 0;
             var tx = Math.Min(l.TimeX(t), l.PlotX + l.PlotW);
-            if (marked && l.Detail)
+            if (marked)
                 Rect(tx, top, 1, bottom - top, FaintGridLine);
             var height = marked ? l.MarkedTick : l.MinorTick;
             Rect(tx, bottom - height, 1, height, marked ? MarkedTickColor : TickColor);
@@ -410,9 +429,9 @@ internal class GraphOverlay : MyGuiScreenDebugBase
     }
 
     // "last 45 min", or while the history is still filling up, how much it holds so far.
-    private static string Title(bool detail, bool hasWindow, long start, long end)
+    private static string Title(bool hasWindow, long start, long end)
     {
-        var name = detail ? "Sim Speed Graph" : "Performance";
+        const string name = "Sim Speed Graph";
         var limit = StatsHistory.HistoryMinutes;
         if (!hasWindow)
             return name;
@@ -463,7 +482,7 @@ internal readonly struct GridLine
 // arrives (four times a second) or the graph's size changes, not on every frame.
 internal sealed class ChartData
 {
-    // Sim speed: anything under this counts as slowed down in the full screen numbers.
+    // Sim speed: anything under this counts as slowed down in the numbers.
     public const float SlowSim = 0.9f;
 
     public readonly Series Series;
@@ -471,10 +490,8 @@ internal sealed class ChartData
     private readonly bool isFps;
 
     public float Top { get; private set; } = 1f;
-    public string PanelText { get; private set; } = "-";
-    public string DetailText { get; private set; } = "-";
-    public List<GridLine> PanelGrid { get; } = new();
-    public List<GridLine> DetailGrid { get; } = new();
+    public string Numbers { get; private set; } = "-";
+    public List<GridLine> Grid { get; } = new();
     public float[] Min = new float[0];
     public float[] Mean = new float[0];
     public float[] Max = new float[0];
@@ -547,28 +564,26 @@ internal sealed class ChartData
 
         if (count == 0)
         {
-            PanelText = DetailText = "-";
+            Numbers = "-";
             return;
         }
 
         // Only just loaded in: nothing settled to sum up yet.
         if (kept == 0)
         {
-            PanelText = $"now {F(Series.Latest)}   settling after load";
-            DetailText = $"now {F(Series.Latest)}    settling after the world load, numbers start in a moment";
+            Numbers = $"now {F(Series.Latest)}    settling after the world load, numbers start in a moment";
             return;
         }
 
         var avg = (float)(sum / kept);
-        PanelText = $"now {F(Series.Latest)}   avg {F(avg)}   low {F(lowest)}";
         if (isFps)
         {
-            DetailText = $"now {F(Series.Latest)}    avg {F(avg)}    1% low {F(Percentile(kept, 0.01))}    min {F(lowest)}    max {F(highest)}";
+            Numbers = $"now {F(Series.Latest)}    avg {F(avg)}    1% low {F(Percentile(kept, 0.01))}    min {F(lowest)}    max {F(highest)}";
         }
         else
         {
             var share = slow * 100.0 / kept;
-            DetailText = $"now {F(Series.Latest)}    avg {F(avg)}    min {F(lowest)}    max {F(highest)}    under {F(SlowSim)}: {share.ToString(share < 10 ? "0.0" : "0", CultureInfo.InvariantCulture)}% of the time";
+            Numbers = $"now {F(Series.Latest)}    avg {F(avg)}    min {F(lowest)}    max {F(highest)}    under {F(SlowSim)}: {share.ToString(share < 10 ? "0.0" : "0", CultureInfo.InvariantCulture)}% of the time";
         }
     }
 
@@ -583,25 +598,18 @@ internal sealed class ChartData
 
     private void BuildGrids()
     {
-        PanelGrid.Clear();
-        DetailGrid.Clear();
+        Grid.Clear();
         if (isFps)
         {
-            PanelGrid.Add(new GridLine(Top, true));
-            PanelGrid.Add(new GridLine(Top / 2f, true));
-
-            DetailGrid.Add(new GridLine(0f, true));
+            Grid.Add(new GridLine(0f, true));
             for (var v = fpsStep; v <= Top + 0.01f; v += fpsStep)
-                DetailGrid.Add(new GridLine(v, true));
+                Grid.Add(new GridLine(v, true));
         }
         else
         {
-            PanelGrid.Add(new GridLine(1f, true));
-            PanelGrid.Add(new GridLine(0.5f, true));
-
             // Every 0.10, labelled every 0.20.
             for (var i = 0; i <= 10; i++)
-                DetailGrid.Add(new GridLine(i / 10f, i % 2 == 0));
+                Grid.Add(new GridLine(i / 10f, i % 2 == 0));
         }
     }
 

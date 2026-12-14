@@ -8,19 +8,18 @@ A Space Engineers client plugin for [Pulsar](https://github.com/SpaceGT/Pulsar).
 
 The history goes back 45 minutes by default (up to an hour). The plugin records in the background from the moment the game starts, so the graph already has history when you open it. It never takes the mouse or keyboard, and works in a world and on the main menu (FPS only there).
 
-Two views (the View setting):
+The graph covers the screen with a nearly opaque dark background and fills it with the three charts:
 
-- **Full screen** (default): covers the screen with a nearly opaque dark background and fills it with the three charts, with all the detail:
-  - FPS: now, average, 1% low, min and max. Sim speeds: now, average, min, max, and how much of the time it was under 0.90.
-  - Grid lines every 0.10 for sim speed (labelled every 0.20), and in round steps for FPS.
-  - A tick at every minute, a taller one and a faint line up the charts at every other minute, and clock times under the bottom chart.
-  - A marker where a world was loaded or left, with its name.
-  - The current world (single player, hosting or joined a server) and the clock at the top.
-- **Corner panel**: a small panel in a corner with the current value, average and lowest value, for keeping an eye on things while you play.
+- FPS: now, average, 1% low, min and max. Sim speeds: now, average, min, max, and how much of the time it was under 0.90.
+- A line drawn at one point per pixel column, with a faint band behind it showing the range of the samples that point covers, so short drops still show.
+- Grid lines every 0.10 for sim speed (labelled every 0.20), and in round steps for FPS.
+- A tick at every minute, a taller one and a faint line up the charts at every other minute, and clock times under the bottom chart.
+- A marker where a world was loaded or left, with its name.
+- The current world (single player, hosting or joined a server) and the clock at the top.
 
 Sim speed charts go up to 1.00, full speed. The game sometimes reports a little over 1.00 (1.01); that's drawn on the top line, and the numbers show the real value.
 
-The numbers (average, min, 1% low, time under 0.90, and the panel's average and lowest) leave out the first 30 seconds after a world loads, while the game settles. That dip is still drawn on the chart, and the log file still records it. Until those 30 seconds have passed, the numbers show "settling".
+The numbers (average, min, 1% low and time under 0.90) leave out the first 30 seconds after a world loads, while the game settles. That dip is still drawn on the chart, and the log file still records it. Until those 30 seconds have passed, the numbers show "settling".
 
 ## Settings
 
@@ -29,10 +28,8 @@ Plugins menu → Sim Speed Graph:
 - [ and ] together (on): press both brackets at the same time, without Ctrl, Alt or Shift. Ignored while you type in the chat or a text box.
 - Other key (none): an extra key to show or hide the graph, if you want one. Ctrl, Alt and Shift must match the binding. Right click to unbind.
 - Show or hide the graph now (button)
-- View: Full screen or Corner panel (Full screen)
 - History, 1 to 60 min (45 min)
-- Size, 0.5 to 2 (1): text size, and the size of the corner panel
-- Panel corner (top right)
+- Size, 0.5 to 2 (1): text size. The config file (`Storage/SimSpeedGraph.cfg`) accepts more than 2 if you edit it by hand, but the text can then get too big to fit: labels overlap and the numbers run off the screen. The file has a note saying so above the setting.
 - Hide with the HUD (off): hides the graph while the HUD is hidden in a world
 - Which charts to show: FPS, client sim speed, server sim speed (all on)
 - Save a log (off): see below
@@ -80,7 +77,7 @@ time,fps,client_sim,server_sim,note
   - server sim speed from `Sync.ServerSimulationRatio`, only when joined to someone else's server (`MyMultiplayer.Static` exists and isn't the server)
 - `GraphOverlay.cs` is a top-most debug screen that never takes focus or input, like the one the FPS Counter plugin uses. The game restores those screens after it closes all screens, for example on loading a world. It draws plain rectangles and text with `MyGuiManager`.
 - No Harmony patches.
-- If drawing ever fails, the panel hides itself and the error goes to the game log instead of breaking the game.
+- If drawing ever fails, the graph hides itself and the error goes to the game log instead of breaking the game.
 
 ## Building
 

@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Xml;
+using System.Xml.Serialization;
 using ClientPlugin.Settings;
 using ClientPlugin.Settings.Elements;
 using ClientPlugin.Settings.Tools;
@@ -21,8 +23,6 @@ public class Config : INotifyPropertyChanged
     private Binding extraToggleKey = new Binding(MyKeys.None);
     private int historyMinutes = 45;
     private float scale = 1f;
-    private GraphView view = GraphView.FullScreen;
-    private PanelCorner corner = PanelCorner.TopRight;
     private bool hideWithHud;
     private bool showFps = true;
     private bool showClientSim = true;
@@ -58,13 +58,6 @@ public class Config : INotifyPropertyChanged
     }
 
     [Separator("Graph")]
-    [Dropdown(label: "View", description: "Full screen with all the detail, or a small panel in a corner of the screen")]
-    public GraphView View
-    {
-        get => view;
-        set => SetField(ref view, value);
-    }
-
     [Slider(1f, 60f, 1f, SliderAttribute.SliderType.Integer, label: "History", description: "How far back the graph goes", unit: "min")]
     public int HistoryMinutes
     {
@@ -72,18 +65,22 @@ public class Config : INotifyPropertyChanged
         set => SetField(ref historyMinutes, value);
     }
 
-    [Slider(0.5f, 2f, 0.1f, SliderAttribute.SliderType.Float, label: "Size", description: "Text size, and the size of the corner panel")]
+    // Written into SimSpeedGraph.cfg just above <Scale>, for anyone editing the file by hand.
+    // The settings slider stops at 2; a larger value typed into the file is used as it is.
+    [XmlAnyElement("ScaleNote")]
+    public XmlComment ScaleNote
+    {
+        get => new XmlDocument().CreateComment(
+            " Scale is the text size, 0.5 to 2 in the settings. Above 2 the text can get too big to fit: " +
+            "labels overlap, the numbers run off the screen and the charts get squeezed. ");
+        set { }
+    }
+
+    [Slider(0.5f, 2f, 0.1f, SliderAttribute.SliderType.Float, label: "Size", description: "Text size")]
     public float Scale
     {
         get => scale;
         set => SetField(ref scale, value);
-    }
-
-    [Dropdown(label: "Panel corner", description: "Where the corner panel sits")]
-    public PanelCorner Corner
-    {
-        get => corner;
-        set => SetField(ref corner, value);
     }
 
     [Checkbox(label: "Hide with the HUD", description: "Hide the graph while the HUD is hidden in a world (Tab)")]
