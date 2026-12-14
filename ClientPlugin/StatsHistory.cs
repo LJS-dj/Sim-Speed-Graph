@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using Sandbox.Engine.Multiplayer;
 using Sandbox.Engine.Physics;
 using Sandbox.Engine.Utils;
@@ -62,6 +63,14 @@ internal sealed class Series
         Version++;
     }
 
+    // Moves every sample's time by the given ticks, for when the computer's clock was set back.
+    public void Shift(long ticks)
+    {
+        for (var i = 0; i < times.Length; i++)
+            times[i] += ticks;
+        Version++;
+    }
+
     // Keeps the newest samples that still fit.
     public void Resize(int capacity)
     {
@@ -108,7 +117,7 @@ internal sealed class Series
     }
 }
 
-// A moment worth marking on the graph: a world loaded or left.
+// A moment worth marking on the graph: a world loaded or left, or the clock set back.
 internal readonly struct GraphEvent
 {
     public readonly long Time;
@@ -121,6 +130,8 @@ internal readonly struct GraphEvent
         Text = text;
         IsLoad = isLoad;
     }
+
+    public GraphEvent Shifted(long ticks) => new(Time + ticks, Text, IsLoad);
 }
 
 // Samples FPS, the client's sim speed and the server's sim speed a few times a second
@@ -132,6 +143,9 @@ internal static class StatsHistory
     // Loading a world drags the sim speed (and FPS) down while it settles. Samples this soon
     // after a load are still drawn, but left out of the avg / min / 1% low / "under" numbers.
     public const long SettleTicks = 30 * TimeSpan.TicksPerSecond;
+
+    // The clock going back by more than this is marked on the graph and noted in the log.
+    private const long ClockNoteTicks = 10 * TimeSpan.TicksPerSecond;
 
     public static readonly Series Fps = new(Capacity());
     public static readonly Series ClientSim = new(Capacity());
@@ -180,14 +194,20 @@ internal static class StatsHistory
         // After a long hitch, don't try to catch up with a burst of samples.
         nextSample = now - nextSample > 1.0 ? now + SampleSeconds : nextSample + SampleSeconds;
 
+        // Local time, as in the game's log.
+        Sample(DateTime.Now.Ticks);
+    }
+
+    // Takes one sample of everything, stamped with the given local time (DateTime ticks).
+    internal static void Sample(long time)
+    {
         var capacity = Capacity();
         Fps.Resize(capacity);
         ClientSim.Resize(capacity);
         ServerSim.Resize(capacity);
 
-        // Local time, as in the game's log. Never let it run backwards (clock changes),
-        // the graph expects samples in time order.
-        var time = Math.Max(DateTime.Now.Ticks, lastTime);
+        if (time < lastTime)
+            ClockSetBack(time);
         lastTime = time;
 
         // A new world, or back on the main menu: the old world's sim speeds no longer apply.
@@ -229,6 +249,30 @@ internal static class StatsHistory
         }
 
         PerfLog.Add(time, fps, clientSim, serverSim);
+    }
+
+    // The computer's clock went back: daylight saving time ended, or it was set by hand or synced.
+    // The history moves back with it, so the samples stay in time order and the graph and the log
+    // carry on at once instead of waiting for the clock to catch up. A step back of more than
+    // ClockNoteTicks gets a marker and a log note; smaller ones are clock syncs.
+    private static void ClockSetBack(long time)
+    {
+        var shift = time - lastTime;
+        Fps.Shift(shift);
+        ClientSim.Shift(shift);
+        ServerSim.Shift(shift);
+        for (var i = 0; i < Events.Count; i++)
+            Events[i] = Events[i].Shifted(shift);
+
+        if (-shift < ClockNoteTicks)
+            return;
+
+        var back = TimeSpan.FromTicks(-shift);
+        var text = back.TotalMinutes >= 1
+            ? $"Clock set back {(int)Math.Round(back.TotalMinutes)} min"
+            : $"Clock set back {(int)Math.Round(back.TotalSeconds)} s";
+        PerfLog.Note(time, $"{text} (was {new DateTime(lastTime).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)})");
+        Events.Add(new GraphEvent(time, text));
     }
 
     private static string WorldName(MySession session)

@@ -34,16 +34,9 @@ public class Plugin : IPlugin
 
         // The graph is a screen of its own that draws on top of everything and never takes
         // input. The only patches stop the game's own Esc action when Esc closes the graph
-        // (see EscapeClose). If they fail to apply, the graph still works.
+        // (see EscapeClose). If one fails to apply, it is logged and the rest still work.
         MyGuiSandbox.AddScreen(new GraphOverlay());
-        try
-        {
-            new Harmony(Name).PatchAll(Assembly.GetExecutingAssembly());
-        }
-        catch (Exception e)
-        {
-            MyLog.Default.WriteLine($"{Name}: could not patch the Esc key, Esc will also open the game's menu: {e}");
-        }
+        EscapeClose.Patch(new Harmony(Name));
 
         // Old log files go whether or not logging is on now.
         try
@@ -58,6 +51,18 @@ public class Plugin : IPlugin
 
     public void Dispose()
     {
+        // Undo this plugin's patches (only its own: UnpatchAll with no ID would remove every
+        // plugin's) and write the rest of the log.
+        GraphOverlay.Visible = false;
+        try
+        {
+            new Harmony(Name).UnpatchAll(Name);
+        }
+        catch
+        {
+            // Exiting anyway.
+        }
+
         try
         {
             PerfLog.Close();

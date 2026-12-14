@@ -59,7 +59,8 @@ internal static class PerfLog
             serverSum += serverSim;
         }
 
-        if (time - lastFlush >= FlushTicks)
+        // Every 10 seconds, and right away when the clock was set back.
+        if (time - lastFlush >= FlushTicks || time < lastFlush)
         {
             lastFlush = time;
             Try(() => writer.Flush());
