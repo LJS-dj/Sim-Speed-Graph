@@ -35,7 +35,7 @@ internal static class PerfLog
     // not joined to a server).
     public static void Add(long time, float fps, float clientSim, float serverSim)
     {
-        if (!Open(time))
+        if (!Open(time, noteWorld: true))
             return;
 
         var thisSecond = time / TimeSpan.TicksPerSecond;
@@ -69,7 +69,7 @@ internal static class PerfLog
     // A line with just a note, such as "World loaded: Alien Planet (single player)".
     public static void Note(long time, string note)
     {
-        if (!Open(time))
+        if (!Open(time, noteWorld: false))
             return;
 
         WriteSecond();
@@ -124,7 +124,8 @@ internal static class PerfLog
     }
 
     // Opens a new file when logging is on and none is open; closes it when logging is off.
-    private static bool Open(long time)
+    // A log started in a world says which one (unless a world load note follows anyway).
+    private static bool Open(long time, bool noteWorld)
     {
         if (!Config.Current.WriteLog)
         {
@@ -148,7 +149,10 @@ internal static class PerfLog
             second = -1;
             ResetSecond();
             writer.WriteLine("time,fps,client_sim,server_sim,note");
-            writer.WriteLine($"{new DateTime(time).ToString(TimeFormat, CultureInfo.InvariantCulture)},,,,Log started");
+            var stamp = new DateTime(time).ToString(TimeFormat, CultureInfo.InvariantCulture);
+            writer.WriteLine($"{stamp},,,,Log started");
+            if (noteWorld && StatsHistory.InWorld)
+                writer.WriteLine($"{stamp},,,,{Quote("In world: " + StatsHistory.WorldText)}");
             MyLog.Default.WriteLine($"{Plugin.Name}: writing a log to {path}");
             return true;
         }

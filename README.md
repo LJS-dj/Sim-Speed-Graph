@@ -52,7 +52,7 @@ time,fps,client_sim,server_sim,note
 ```
 
 - One line per second, with the average over that second. Empty sim columns mean not in a world, or no separate server (single player or hosting).
-- A note line when a world is loaded or left, with its name and single player / hosting / joined a server.
+- A note line when a world is loaded or left, with its name and single player / hosting / joined a server. A log switched on while you're already in a world starts with an "In world: …" line naming it.
 - The times use the same clock and format as the game's own log (`SpaceEngineers_*.log`), so a slow moment can be looked up there.
 - About 130 KB per hour of play. The file is written every 10 seconds, so a crash loses at most the last 10 seconds.
 - **Cleanup:** when the game starts, log files older than the "Keep logs for" setting are deleted (7 days by default), also when logging is off. Only this plugin's own log files (`SimSpeedGraph_*.csv` in that folder) are ever deleted.
