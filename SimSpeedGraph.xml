@@ -10,7 +10,7 @@
 
         Each graph shows the current value, the average and the lowest value over the last 45 minutes (adjustable, up to an hour). History is recorded in the background, so it's there when you open the panel. The panel never takes the mouse or keyboard.
 
-        Settings (Plugins menu, Sim Speed Graph): the [ ] shortcut or another key, history length, size, screen corner, hide with the HUD, and which charts to show.
+        Settings (Plugins menu, Sim Speed Graph): the [ ] shortcut or another key, history length, size, screen corner, hide with the HUD, which charts to show, and an optional log file (CSV, one line per second, kept for 7 days by default).
     </Description>
     <SourceDirectories>
         <Directory>ClientPlugin</Directory>

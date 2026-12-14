@@ -1,10 +1,13 @@
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Text;
 using ClientPlugin.Settings;
 using ClientPlugin.Settings.Elements;
 using ClientPlugin.Settings.Tools;
+using Sandbox.Graphics.GUI;
 using VRage.Input;
+using VRageMath;
 
 namespace ClientPlugin;
 
@@ -21,6 +24,8 @@ public class Config : INotifyPropertyChanged
     private bool showFps = true;
     private bool showClientSim = true;
     private bool showServerSim = true;
+    private bool writeLog;
+    private int keepLogDays = 7;
 
     #endregion
 
@@ -98,6 +103,37 @@ public class Config : INotifyPropertyChanged
     {
         get => showServerSim;
         set => SetField(ref showServerSim, value);
+    }
+
+    [Separator("Log file")]
+    [Checkbox(label: "Save a log", description: "Writes FPS and both sim speeds once a second to a CSV file, with the same timestamps as the game's log")]
+    public bool WriteLog
+    {
+        get => writeLog;
+        set => SetField(ref writeLog, value);
+    }
+
+    [Slider(1f, 30f, 1f, SliderAttribute.SliderType.Integer, label: "Keep logs for", description: "Log files older than this are deleted when the game starts", unit: "days")]
+    public int KeepLogDays
+    {
+        get => keepLogDays;
+        set => SetField(ref keepLogDays, value);
+    }
+
+    [Button(label: "Where are the logs?", description: "Shows the folder the log files are saved in")]
+    public void ShowLogFolder()
+    {
+        MyGuiSandbox.AddScreen(
+            MyGuiSandbox.CreateMessageBox(
+                MyMessageBoxStyleEnum.Info,
+                buttonType: MyMessageBoxButtonsType.OK,
+                messageText: new StringBuilder(
+                    $"Log files are saved in:\n{PerfLog.Folder}\n\nOne file per game start, named {PerfLog.FilePrefix}<date>_<time>{PerfLog.FileExtension}. " +
+                    $"Files older than {KeepLogDays} days are deleted when the game starts."),
+                messageCaption: new StringBuilder("Sim Speed Graph logs"),
+                size: new Vector2(0.6f, 0.5f)
+            )
+        );
     }
 
     #endregion

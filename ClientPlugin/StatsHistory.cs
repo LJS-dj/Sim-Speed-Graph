@@ -147,30 +147,62 @@ internal static class StatsHistory
         ClientSim.Resize(capacity);
         ServerSim.Resize(capacity);
 
+        // Local time, as in the game's log. Never let it run backwards (clock changes),
+        // the graph expects samples in time order.
+        var time = Math.Max(DateTime.Now.Ticks, lastTime);
+        lastTime = time;
+
         // A new world, or back on the main menu: the old world's sim speeds no longer apply.
         var session = MySession.Static;
         if (!ReferenceEquals(session, lastSession))
         {
             ClientSim.Clear();
             ServerSim.Clear();
+            PerfLog.Note(time, session != null ? $"World loaded: {WorldName(session)} ({Mode()})" : "Left the world");
             lastSession = session;
         }
 
-        // Local time, as in the game's log. Never let it run backwards (clock changes),
-        // the graph expects samples in time order.
-        var time = Math.Max(DateTime.Now.Ticks, lastTime);
-        lastTime = time;
+        var fps = MyFpsManager.GetFps();
+        var clientSim = float.NaN;
+        var serverSim = float.NaN;
 
-        Fps.Add(MyFpsManager.GetFps(), time);
+        Fps.Add(fps, time);
 
-        if (session == null)
-            return;
+        if (session != null)
+        {
+            clientSim = MyPhysics.SimulationRatio;
+            ClientSim.Add(clientSim, time);
 
-        ClientSim.Add(MyPhysics.SimulationRatio, time);
+            if (HasRemoteServer)
+            {
+                serverSim = Sync.ServerSimulationRatio;
+                ServerSim.Add(serverSim, time);
+            }
+            else
+            {
+                ServerSim.Clear();
+            }
+        }
 
-        if (HasRemoteServer)
-            ServerSim.Add(Sync.ServerSimulationRatio, time);
-        else
-            ServerSim.Clear();
+        PerfLog.Add(time, fps, clientSim, serverSim);
+    }
+
+    private static string WorldName(MySession session)
+    {
+        try
+        {
+            return string.IsNullOrEmpty(session.Name) ? "unnamed" : session.Name;
+        }
+        catch
+        {
+            return "unknown";
+        }
+    }
+
+    private static string Mode()
+    {
+        if (MyMultiplayer.Static == null)
+            return "single player";
+        return MyMultiplayer.Static.IsServer ? "hosting" : "joined a server";
     }
 }

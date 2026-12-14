@@ -34,10 +34,29 @@ public class Plugin : IPlugin
         // No patches: the graph is a screen of its own that draws on top of everything
         // and never takes input.
         MyGuiSandbox.AddScreen(new GraphOverlay());
+
+        // Old log files go whether or not logging is on now.
+        try
+        {
+            PerfLog.DeleteOld(Config.Current.KeepLogDays);
+        }
+        catch (Exception e)
+        {
+            MyLog.Default.WriteLine($"{Name}: could not clean up old logs: {e.Message}");
+        }
     }
 
     public void Dispose()
     {
+        try
+        {
+            PerfLog.Close();
+        }
+        catch
+        {
+            // Exiting anyway.
+        }
+
         Instance = null;
     }
 

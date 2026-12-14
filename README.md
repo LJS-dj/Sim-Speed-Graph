@@ -22,6 +22,30 @@ Plugins menu → Sim Speed Graph:
 - Screen corner (top right)
 - Hide with the HUD (off): hides the panel while the HUD is hidden in a world
 - Which charts to show: FPS, client sim speed, server sim speed (all on)
+- Save a log (off): see below
+- Keep logs for, 1 to 30 days (7 days)
+- Where are the logs? (button): shows the log folder
+
+## Log file
+
+Tick **Save a log** to also write the data to a CSV file, which opens in Excel, LibreOffice or any text editor. Each game start gets its own file:
+
+`%AppData%\SpaceEngineers\Storage\SimSpeedGraph\SimSpeedGraph_2026-12-14_17-47-30.csv`
+
+```
+time,fps,client_sim,server_sim,note
+2026-12-14 17:47:30,,,,Log started
+2026-12-14 17:47:30,105,,,
+2026-12-14 17:47:52,,,,World loaded: Alpha (joined a server)
+2026-12-14 17:47:53,70,0.95,0.60,
+```
+
+- One line per second, with the average over that second. Empty sim columns mean not in a world, or no separate server (single player or hosting).
+- A note line when a world is loaded or left, with its name and single player / hosting / joined a server.
+- The times use the same clock and format as the game's own log (`SpaceEngineers_*.log`), so a slow moment can be looked up there.
+- About 130 KB per hour of play. The file is written every 10 seconds, so a crash loses at most the last 10 seconds.
+- **Cleanup:** when the game starts, log files older than the "Keep logs for" setting are deleted (7 days by default), also when logging is off. Only this plugin's own log files (`SimSpeedGraph_*.csv` in that folder) are ever deleted.
+- If the folder can't be written, the plugin stops logging for that game session and says why in the game log.
 
 ## Notes
 
