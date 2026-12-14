@@ -1,4 +1,6 @@
+using System;
 using System.Diagnostics;
+using System.Reflection;
 using HarmonyLib;
 using Sandbox.Game.Gui;
 using SpaceEngineers.Game.GUI;
@@ -6,9 +8,10 @@ using VRage.Input;
 
 namespace ClientPlugin;
 
-// Esc closes the graph. The graph never takes input, so the game sees that Esc too: in a world
-// it would open the pause menu, and on the main menu the "exit the game?" box. The two patches
-// below skip that for the one press that closed the graph, and do nothing otherwise.
+// Esc closes the graph first. The graph never takes input, so the game sees that Esc too: in a
+// world it would open the pause menu, in the chat it would close the chat, and on the main menu
+// it would ask whether to exit the game. The patches below skip that for the one press that
+// closed the graph, and do nothing otherwise; the next Esc does the game's usual thing.
 // In other menus (terminal, inventory, ...) Esc closes the graph and that menu, as the menu
 // handles Esc itself.
 internal static class EscapeClose
@@ -60,5 +63,25 @@ internal static class GamePlayEscapePatch
 [HarmonyPatch(typeof(MyGuiScreenMainMenu), "OnClickExitToWindows")]
 internal static class MainMenuEscapePatch
 {
+    private static bool Prefix() => !EscapeClose.Consume();
+}
+
+// The chat line: Esc closes it here. Skipped for the frame Esc closes the graph, so the chat
+// stays open with what was typed. The chat screen is internal to the game, hence the lookup
+// by name; if it isn't found, this patch is left out and the others still apply.
+[HarmonyPatch]
+internal static class ChatEscapePatch
+{
+    private static MethodBase TargetMethod() =>
+        AccessTools.Method("Sandbox.Game.Gui.MyGuiScreenChat:HandleInput", new[] { typeof(bool) });
+
+    private static bool Prepare()
+    {
+        if (TargetMethod() != null)
+            return true;
+        VRage.Utils.MyLog.Default.WriteLine($"{Plugin.Name}: chat screen not found, Esc in the chat will close the graph and the chat");
+        return false;
+    }
+
     private static bool Prefix() => !EscapeClose.Consume();
 }

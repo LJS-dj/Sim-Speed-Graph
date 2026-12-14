@@ -82,7 +82,7 @@ public class Plugin : IPlugin
             var input = MyInput.Static;
             if (input != null && TogglePressed(input, Config.Current))
                 GraphOverlay.Visible = !GraphOverlay.Visible;
-            else if (input != null && !Typing())
+            else if (input != null)
                 EscapeClose.Update(input);
         }
         catch (Exception e)
