@@ -1,6 +1,6 @@
 # Sim Speed Graph
 
-A Space Engineers client plugin for [Pulsar](https://github.com/SpaceGT/Pulsar). Press **[** and **]** at the same time to show or hide live graphs of:
+A Space Engineers client plugin for [Pulsar](https://github.com/SpaceGT/Pulsar). Press **[** and **]** at the same time to show or hide live graphs of (Esc also closes them):
 
 - **FPS**: frames per second drawn by your game
 - **Client sim speed**: how fast your game is simulating the world (1.00 is full speed)
@@ -26,6 +26,7 @@ The numbers (average, min, 1% low and time under 0.90) leave out the first 30 se
 Plugins menu → Sim Speed Graph:
 
 - [ and ] together (on): press both brackets at the same time, without Ctrl, Alt or Shift. Ignored while you type in the chat or a text box.
+- Esc closes the graph (on): Esc closes the graph when it's open. In a world it then doesn't also open the pause menu, and on the main menu it doesn't ask whether to exit the game. In other menus (terminal, inventory, ...) Esc closes the graph and that menu together, as those menus handle Esc themselves.
 - Other key (none): an extra key to show or hide the graph, if you want one. Ctrl, Alt and Shift must match the binding. Right click to unbind.
 - Show or hide the graph now (button)
 - History, 1 to 60 min (45 min)
@@ -76,7 +77,7 @@ time,fps,client_sim,server_sim,note
   - client sim speed from `MyPhysics.SimulationRatio`
   - server sim speed from `Sync.ServerSimulationRatio`, only when joined to someone else's server (`MyMultiplayer.Static` exists and isn't the server)
 - `GraphOverlay.cs` is a top-most debug screen that never takes focus or input, like the one the FPS Counter plugin uses. The game restores those screens after it closes all screens, for example on loading a world. It draws plain rectangles and text with `MyGuiManager`.
-- No Harmony patches.
+- Two Harmony prefixes, both in `EscapeClose.cs`, on `MyGuiScreenGamePlay.HandleUnhandledInput` (where Esc opens the pause menu) and `MyGuiScreenMainMenu.OnClickExitToWindows` (where Esc on the main menu asks to exit). They skip the original only on the frame Esc closes the graph. If they fail to apply, the plugin logs it and keeps working; Esc then also does the game's usual thing.
 - If drawing ever fails, the graph hides itself and the error goes to the game log instead of breaking the game.
 
 ## Building

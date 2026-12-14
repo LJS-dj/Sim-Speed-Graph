@@ -20,6 +20,7 @@ public class Config : INotifyPropertyChanged
     #region Options
 
     private bool toggleWithBrackets = true;
+    private bool closeWithEscape = true;
     private Binding extraToggleKey = new Binding(MyKeys.None);
     private int historyMinutes = 45;
     private float scale = 1f;
@@ -42,6 +43,13 @@ public class Config : INotifyPropertyChanged
     {
         get => toggleWithBrackets;
         set => SetField(ref toggleWithBrackets, value);
+    }
+
+    [Checkbox(label: "Esc closes the graph", description: "Esc closes the graph when it is open, instead of opening the game's menu")]
+    public bool CloseWithEscape
+    {
+        get => closeWithEscape;
+        set => SetField(ref closeWithEscape, value);
     }
 
     [Keybind(label: "Other key", description: "An extra key to show or hide the graph, if you want one. Right click to unbind.")]

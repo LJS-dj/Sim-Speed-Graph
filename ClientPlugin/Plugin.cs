@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using HarmonyLib;
 using ClientPlugin.Settings;
 using ClientPlugin.Settings.Layouts;
 using Sandbox.Graphics.GUI;
@@ -31,9 +32,18 @@ public class Plugin : IPlugin
         Instance = this;
         Instance.settingsGenerator = new SettingsGenerator();
 
-        // No patches: the graph is a screen of its own that draws on top of everything
-        // and never takes input.
+        // The graph is a screen of its own that draws on top of everything and never takes
+        // input. The only patches stop the game's own Esc action when Esc closes the graph
+        // (see EscapeClose). If they fail to apply, the graph still works.
         MyGuiSandbox.AddScreen(new GraphOverlay());
+        try
+        {
+            new Harmony(Name).PatchAll(Assembly.GetExecutingAssembly());
+        }
+        catch (Exception e)
+        {
+            MyLog.Default.WriteLine($"{Name}: could not patch the Esc key, Esc will also open the game's menu: {e}");
+        }
 
         // Old log files go whether or not logging is on now.
         try
@@ -72,6 +82,8 @@ public class Plugin : IPlugin
             var input = MyInput.Static;
             if (input != null && TogglePressed(input, Config.Current))
                 GraphOverlay.Visible = !GraphOverlay.Visible;
+            else if (input != null && !Typing())
+                EscapeClose.Update(input);
         }
         catch (Exception e)
         {
