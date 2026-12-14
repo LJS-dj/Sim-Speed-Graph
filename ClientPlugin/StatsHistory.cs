@@ -113,11 +113,13 @@ internal readonly struct GraphEvent
 {
     public readonly long Time;
     public readonly string Text;
+    public readonly bool IsLoad;
 
-    public GraphEvent(long time, string text)
+    public GraphEvent(long time, string text, bool isLoad = false)
     {
         Time = time;
         Text = text;
+        IsLoad = isLoad;
     }
 }
 
@@ -126,6 +128,10 @@ internal readonly struct GraphEvent
 internal static class StatsHistory
 {
     public const double SampleSeconds = 0.25;
+
+    // Loading a world drags the sim speed (and FPS) down while it settles. Samples this soon
+    // after a load are still drawn, but left out of the avg / min / 1% low / "under" numbers.
+    public const long SettleTicks = 30 * TimeSpan.TicksPerSecond;
 
     public static readonly Series Fps = new(Capacity());
     public static readonly Series ClientSim = new(Capacity());
@@ -149,6 +155,18 @@ internal static class StatsHistory
     public static bool InWorld => MySession.Static != null;
 
     public static int HistoryMinutes => Math.Max(1, Math.Min(120, Config.Current.HistoryMinutes));
+
+    // True when the sample time falls in the settling time after a world load.
+    // loadIndex walks Events forward; start it at 0 and pass samples in time order.
+    public static bool Settling(long time, ref int loadIndex)
+    {
+        // Step past markers that aren't loads, and loads whose settling time is over.
+        while (loadIndex < Events.Count &&
+               (!Events[loadIndex].IsLoad || Events[loadIndex].Time + SettleTicks <= time))
+            loadIndex++;
+
+        return loadIndex < Events.Count && Events[loadIndex].Time <= time;
+    }
 
     private static int Capacity() => (int)Math.Ceiling(HistoryMinutes * 60 / SampleSeconds);
 
@@ -180,7 +198,7 @@ internal static class StatsHistory
             ServerSim.Clear();
             WorldText = session != null ? $"{WorldName(session)} ({Mode()})" : "Main menu";
             PerfLog.Note(time, session != null ? $"World loaded: {WorldText}" : "Left the world");
-            Events.Add(new GraphEvent(time, session != null ? $"Loaded {WorldText}" : "Left the world"));
+            Events.Add(new GraphEvent(time, session != null ? $"Loaded {WorldText}" : "Left the world", session != null));
             lastSession = session;
         }
 

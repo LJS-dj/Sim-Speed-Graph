@@ -10,7 +10,7 @@ The history goes back 45 minutes by default (up to an hour). The plugin records 
 
 Two views (the View setting):
 
-- **Full screen** (default): darkens the screen and fills it with the three charts, with all the detail:
+- **Full screen** (default): covers the screen with a nearly opaque dark background and fills it with the three charts, with all the detail:
   - FPS: now, average, 1% low, min and max. Sim speeds: now, average, min, max, and how much of the time it was under 0.90.
   - Grid lines every 0.10 for sim speed (labelled every 0.20), and in round steps for FPS.
   - A tick at every minute, a taller one and a faint line up the charts at every other minute, and clock times under the bottom chart.
@@ -19,6 +19,8 @@ Two views (the View setting):
 - **Corner panel**: a small panel in a corner with the current value, average and lowest value, for keeping an eye on things while you play.
 
 Sim speed charts go up to 1.00, full speed. The game sometimes reports a little over 1.00 (1.01); that's drawn on the top line, and the numbers show the real value.
+
+The numbers (average, min, 1% low, time under 0.90, and the panel's average and lowest) leave out the first 30 seconds after a world loads, while the game settles. That dip is still drawn on the chart, and the log file still records it. Until those 30 seconds have passed, the numbers show "settling".
 
 ## Settings
 

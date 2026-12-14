@@ -35,7 +35,7 @@ internal class GraphOverlay : MyGuiScreenDebugBase
     private const string Font = "White";
 
     private static readonly Color PanelBackground = new(0, 0, 0, 170);
-    private static readonly Color FullScreenBackground = new(0, 0, 0, 215);
+    private static readonly Color FullScreenBackground = new(0, 0, 0, 240);
     private static readonly Color ChartBackground = new(255, 255, 255, 18);
     private static readonly Color GridLineColor = new(255, 255, 255, 40);
     private static readonly Color FaintGridLine = new(255, 255, 255, 18);
@@ -499,14 +499,25 @@ internal sealed class ChartData
             return;
         summaryVersion = Series.Version;
 
+        // The numbers leave out the first moments after a world load (see StatsHistory.SettleTicks).
+        // The top of the FPS chart still fits every sample, as all of them are drawn.
         var count = Series.Count;
+        var drawnHigh = float.MinValue;
         var highest = float.MinValue;
         var lowest = float.MaxValue;
         double sum = 0;
         var slow = 0;
+        var kept = 0;
+        var loadIndex = 0;
+        if (sorted.Length < count)
+            sorted = new float[count + 256];
         for (var i = 0; i < count; i++)
         {
             var v = Series[i];
+            if (v > drawnHigh) drawnHigh = v;
+            if (StatsHistory.Settling(Series.Time(i), ref loadIndex))
+                continue;
+            sorted[kept++] = v;
             sum += v;
             if (v > highest) highest = v;
             if (v < lowest) lowest = v;
@@ -517,7 +528,7 @@ internal sealed class ChartData
         // always 1.00, full speed; the rare moment above it is drawn on the top line.
         if (isFps)
         {
-            var fpsHigh = Math.Max(60f, count == 0 ? 0f : highest);
+            var fpsHigh = Math.Max(60f, count == 0 ? 0f : drawnHigh);
             foreach (var candidate in FpsSteps)
             {
                 fpsStep = candidate;
@@ -540,31 +551,34 @@ internal sealed class ChartData
             return;
         }
 
-        var avg = (float)(sum / count);
+        // Only just loaded in: nothing settled to sum up yet.
+        if (kept == 0)
+        {
+            PanelText = $"now {F(Series.Latest)}   settling after load";
+            DetailText = $"now {F(Series.Latest)}    settling after the world load, numbers start in a moment";
+            return;
+        }
+
+        var avg = (float)(sum / kept);
         PanelText = $"now {F(Series.Latest)}   avg {F(avg)}   low {F(lowest)}";
         if (isFps)
         {
-            DetailText = $"now {F(Series.Latest)}    avg {F(avg)}    1% low {F(Percentile(0.01))}    min {F(lowest)}    max {F(highest)}";
+            DetailText = $"now {F(Series.Latest)}    avg {F(avg)}    1% low {F(Percentile(kept, 0.01))}    min {F(lowest)}    max {F(highest)}";
         }
         else
         {
-            var share = slow * 100.0 / count;
+            var share = slow * 100.0 / kept;
             DetailText = $"now {F(Series.Latest)}    avg {F(avg)}    min {F(lowest)}    max {F(highest)}    under {F(SlowSim)}: {share.ToString(share < 10 ? "0.0" : "0", CultureInfo.InvariantCulture)}% of the time";
         }
     }
 
     private string F(float value) => value.ToString(Format, CultureInfo.InvariantCulture);
 
-    // The value the given share of samples is at or below, e.g. 0.01 for the "1% low".
-    private float Percentile(double share)
+    // The value the given share of the kept samples is at or below, e.g. 0.01 for the "1% low".
+    private float Percentile(int kept, double share)
     {
-        var count = Series.Count;
-        if (sorted.Length < count)
-            sorted = new float[count + 256];
-        for (var i = 0; i < count; i++)
-            sorted[i] = Series[i];
-        Array.Sort(sorted, 0, count);
-        return sorted[Math.Min(count - 1, (int)(count * share))];
+        Array.Sort(sorted, 0, kept);
+        return sorted[Math.Min(kept - 1, (int)(kept * share))];
     }
 
     private void BuildGrids()
