@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
@@ -7,6 +8,7 @@ using ClientPlugin.Settings.Elements;
 using ClientPlugin.Settings.Tools;
 using Sandbox.Graphics.GUI;
 using VRage.Input;
+using VRage.Utils;
 using VRageMath;
 
 namespace ClientPlugin;
@@ -128,20 +130,30 @@ public class Config : INotifyPropertyChanged
         set => SetField(ref keepLogDays, value);
     }
 
+    // The settings screen calls button methods without a Config instance (the template binds
+    // them to null), so they must only use Config.Current, never this instance's members.
     [Button(label: "Where are the logs?", description: "Shows the folder the log files are saved in")]
     public void ShowLogFolder()
     {
-        MyGuiSandbox.AddScreen(
-            MyGuiSandbox.CreateMessageBox(
-                MyMessageBoxStyleEnum.Info,
-                buttonType: MyMessageBoxButtonsType.OK,
-                messageText: new StringBuilder(
-                    $"Log files are saved in:\n{PerfLog.Folder}\n\nOne file per game start, named {PerfLog.FilePrefix}<date>_<time>{PerfLog.FileExtension}. " +
-                    $"Files older than {KeepLogDays} days are deleted when the game starts."),
-                messageCaption: new StringBuilder("Sim Speed Graph logs"),
-                size: new Vector2(0.6f, 0.5f)
-            )
-        );
+        try
+        {
+            MyGuiSandbox.AddScreen(
+                MyGuiSandbox.CreateMessageBox(
+                    MyMessageBoxStyleEnum.Info,
+                    buttonType: MyMessageBoxButtonsType.OK,
+                    messageText: new StringBuilder(
+                        $"Log files are saved in:\n{PerfLog.Folder}\n\nOne file per game start, named {PerfLog.FilePrefix}<date>_<time>{PerfLog.FileExtension}. " +
+                        $"Files older than {Current.KeepLogDays} days are deleted when the game starts."),
+                    messageCaption: new StringBuilder("Sim Speed Graph logs"),
+                    size: new Vector2(0.6f, 0.5f)
+                )
+            );
+        }
+        catch (Exception e)
+        {
+            // A button must never take the game down.
+            MyLog.Default.WriteLine($"{Plugin.Name}: showing the log folder failed: {e}");
+        }
     }
 
     #endregion
