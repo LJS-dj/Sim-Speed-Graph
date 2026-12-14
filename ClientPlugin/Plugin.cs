@@ -51,7 +51,7 @@ public class Plugin : IPlugin
             StatsHistory.Update();
 
             var input = MyInput.Static;
-            if (input != null && Config.Current.ToggleKey.HasPressed(input))
+            if (input != null && TogglePressed(input, Config.Current))
                 GraphOverlay.Visible = !GraphOverlay.Visible;
         }
         catch (Exception e)
@@ -61,6 +61,31 @@ public class Plugin : IPlugin
             GraphOverlay.Visible = false;
             MyLog.Default.WriteLine($"{Name}: stopped after an error: {e}");
         }
+    }
+
+    private static bool TogglePressed(IMyInput input, Config config)
+    {
+        var brackets = config.ToggleWithBrackets && BracketsPressed(input);
+        var extra = config.ExtraToggleKey.HasPressed(input);
+        return (brackets || extra) && !Typing();
+    }
+
+    // [ and ] down together, the moment the second one goes down, in either order.
+    // Without Ctrl, Alt or Shift, which other plugins combine with the brackets.
+    private static bool BracketsPressed(IMyInput input)
+    {
+        if (input.IsAnyCtrlKeyPressed() || input.IsAnyAltKeyPressed() || input.IsAnyShiftKeyPressed())
+            return false;
+
+        return (input.IsNewKeyPressed(MyKeys.OemOpenBrackets) && input.IsKeyPress(MyKeys.OemCloseBrackets))
+            || (input.IsNewKeyPressed(MyKeys.OemCloseBrackets) && input.IsKeyPress(MyKeys.OemOpenBrackets));
+    }
+
+    // Typing in the chat or any text box: the keys are text then.
+    private static bool Typing()
+    {
+        var focused = MyScreenManager.GetScreenWithFocus()?.FocusedControl;
+        return focused is MyGuiControlTextbox || focused is MyGuiControlMultilineEditableText;
     }
 
     // ReSharper disable once UnusedMember.Global

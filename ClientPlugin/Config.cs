@@ -12,7 +12,8 @@ public class Config : INotifyPropertyChanged
 {
     #region Options
 
-    private Binding toggleKey = new Binding(MyKeys.G, ctrl: true, alt: true);
+    private bool toggleWithBrackets = true;
+    private Binding extraToggleKey = new Binding(MyKeys.None);
     private int historyMinutes = 45;
     private float scale = 1f;
     private PanelCorner corner = PanelCorner.TopRight;
@@ -28,14 +29,21 @@ public class Config : INotifyPropertyChanged
     public readonly string Title = "Sim Speed Graph";
 
     [Separator("Opening the graph")]
-    [Keybind(label: "Show or hide key", description: "Shows or hides the graph, in a world or on the menus. Right click to unbind.")]
-    public Binding ToggleKey
+    [Checkbox(label: "[ and ] together", description: "Press [ and ] at the same time (no Ctrl, Alt or Shift) to show or hide the graph, in a world or on the menus")]
+    public bool ToggleWithBrackets
     {
-        get => toggleKey;
-        set => SetField(ref toggleKey, value);
+        get => toggleWithBrackets;
+        set => SetField(ref toggleWithBrackets, value);
     }
 
-    [Button(label: "Show or hide the graph now", description: "Same as pressing the key")]
+    [Keybind(label: "Other key", description: "An extra key to show or hide the graph, if you want one. Right click to unbind.")]
+    public Binding ExtraToggleKey
+    {
+        get => extraToggleKey;
+        set => SetField(ref extraToggleKey, value);
+    }
+
+    [Button(label: "Show or hide the graph now", description: "Same as pressing [ and ] together")]
     public void ToggleGraph()
     {
         GraphOverlay.Visible = !GraphOverlay.Visible;

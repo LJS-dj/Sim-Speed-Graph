@@ -1,6 +1,6 @@
 # Sim Speed Graph
 
-A Space Engineers client plugin for [Pulsar](https://github.com/SpaceGT/Pulsar). Press **Ctrl+Alt+G** to show or hide a small panel with live graphs of:
+A Space Engineers client plugin for [Pulsar](https://github.com/SpaceGT/Pulsar). Press **[** and **]** at the same time to show or hide a small panel with live graphs of:
 
 - **FPS**: frames per second drawn by your game
 - **Client sim speed**: how fast your game is simulating the world (1.00 is full speed)
@@ -14,7 +14,8 @@ The panel never takes the mouse or keyboard, so you keep playing while it's open
 
 Plugins menu → Sim Speed Graph:
 
-- Show or hide key (Ctrl+Alt+G). Ctrl, Alt and Shift must match the binding. Right click to unbind.
+- [ and ] together (on): press both brackets at the same time, without Ctrl, Alt or Shift. Ignored while you type in the chat or a text box.
+- Other key (none): an extra key to show or hide the graph, if you want one. Ctrl, Alt and Shift must match the binding. Right click to unbind.
 - Show or hide the graph now (button)
 - History, 1 to 60 min (45 min)
 - Size, 0.5 to 2 (1)
@@ -23,6 +24,8 @@ Plugins menu → Sim Speed Graph:
 - Which charts to show: FPS, client sim speed, server sim speed (all on)
 
 ## Notes
+
+- **[ and ] are also the game's Switch left / Switch right** in the default controls. Pressing both runs one of each, so they cancel out, but you may see the selection flick. If that bothers you, turn the bracket option off and set another key.
 
 - **Single player and hosting**: the server is your own game, so there is no separate server value. The server chart says so instead of repeating the client line.
 - **Long histories**: 45 minutes is about 10,800 samples per chart, many more than the graph has pixels. Each point then shows the average of the samples it covers as the line, and their lowest-to-highest range as a faint band, so a short drop still shows up without dragging the whole line down.
